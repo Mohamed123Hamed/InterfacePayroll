@@ -12,7 +12,11 @@ public sealed record GetEmployeesQuery(
     int PageSize = 10,
     string? Search = null,
     string? Department = null,
-    EmployeeStatus? Status = null) : IQuery<PagedResult<EmployeeResponse>>;
+    EmployeeStatus? Status = null,
+    decimal? MinSalary = null,
+    decimal? MaxSalary = null,
+    string? SortBy = null,
+    string? SortDir = null) : IQuery<PagedResult<EmployeeResponse>>;
 
 public sealed class GetEmployeesQueryHandler(
     IEmployeeRepository employeeRepository,
@@ -38,6 +42,10 @@ public sealed class GetEmployeesQueryHandler(
             query.Search,
             query.Department,
             query.Status,
+            query.MinSalary,
+            query.MaxSalary,
+            query.SortBy,
+            query.SortDir,
             cancellationToken);
 
         var mapped = paged.Items.Select(EmployeeResponse.FromEntity).ToList();

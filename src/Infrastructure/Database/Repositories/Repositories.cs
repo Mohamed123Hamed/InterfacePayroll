@@ -61,6 +61,10 @@ internal sealed class EmployeeRepository(ApplicationDbContext dbContext)
         string? search,
         string? department,
         EmployeeStatus? status,
+        decimal? minSalary = null,
+        decimal? maxSalary = null,
+        string? sortBy = null,
+        string? sortDir = null,
         CancellationToken cancellationToken = default)
     {
         IQueryable<Employee> query = DbSet.AsNoTracking();
@@ -86,10 +90,28 @@ internal sealed class EmployeeRepository(ApplicationDbContext dbContext)
             query = query.Where(e => e.Status == status.Value);
         }
 
+        if (minSalary.HasValue)
+        {
+            query = query.Where(e => e.BaseMonthlySalary >= minSalary.Value);
+        }
+
+        if (maxSalary.HasValue)
+        {
+            query = query.Where(e => e.BaseMonthlySalary <= maxSalary.Value);
+        }
+
+        bool desc = string.Equals(sortDir, "desc", StringComparison.OrdinalIgnoreCase);
+        query = sortBy?.ToLowerInvariant() switch
+        {
+            "hiredate" => desc ? query.OrderByDescending(e => e.HireDate) : query.OrderBy(e => e.HireDate),
+            "basemonthlysalary" => desc ? query.OrderByDescending(e => (double)e.BaseMonthlySalary) : query.OrderBy(e => (double)e.BaseMonthlySalary),
+            "code" => desc ? query.OrderByDescending(e => e.Code) : query.OrderBy(e => e.Code),
+            _ => desc ? query.OrderByDescending(e => e.FullName) : query.OrderBy(e => e.FullName)
+        };
+
         int totalCount = await query.CountAsync(cancellationToken);
 
         var items = await query
-            .OrderBy(e => e.FullName)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync(cancellationToken);

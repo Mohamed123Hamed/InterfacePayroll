@@ -98,6 +98,10 @@ internal sealed class InMemoryEmployeeRepository : IEmployeeRepository, IUnitOfW
         string? search,
         string? department,
         EmployeeStatus? status,
+        decimal? minSalary = null,
+        decimal? maxSalary = null,
+        string? sortBy = null,
+        string? sortDir = null,
         CancellationToken cancellationToken = default)
     {
         IEnumerable<Employee> query = _employees;

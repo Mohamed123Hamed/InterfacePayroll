@@ -26,7 +26,16 @@ public sealed class EmployeesController(IServiceProvider serviceProvider) : Base
     {
         var result = await GetQueryHandler<GetEmployeesQuery, PagedResult<EmployeeResponse>>()
             .Handle(
-                new GetEmployeesQuery(query.Page, query.PageSize, query.Search, query.Department, query.Status),
+                new GetEmployeesQuery(
+                    query.Page,
+                    query.PageSize,
+                    query.Search,
+                    query.Department,
+                    query.Status,
+                    query.MinSalary,
+                    query.MaxSalary,
+                    query.SortBy,
+                    query.SortDir),
                 cancellationToken);
 
         return result.IsSuccess ? Ok(result.Value) : CustomResults.Problem(result, HttpContext);

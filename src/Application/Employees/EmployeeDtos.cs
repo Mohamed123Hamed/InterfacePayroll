@@ -66,7 +66,11 @@ public sealed record EmployeeQueryParameters(
     int PageSize = 10,
     string? Search = null,
     string? Department = null,
-    EmployeeStatus? Status = null);
+    EmployeeStatus? Status = null,
+    decimal? MinSalary = null,
+    decimal? MaxSalary = null,
+    string? SortBy = null,
+    string? SortDir = null);
 
 public sealed record EmployeeSummaryResponse(
     int TotalEmployees,
