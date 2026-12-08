@@ -140,3 +140,56 @@ public sealed class UpdateRoleCommandHandler(
         return Result.Success(RoleResponse.FromEntity(role));
     }
 }
+
+public sealed record GetRoleByIdQuery(Guid Id) : IQuery<RoleResponse>;
+
+public sealed class GetRoleByIdQueryHandler(
+    IRoleRepository roleRepository,
+    ICurrentUser currentUser) : IQueryHandler<GetRoleByIdQuery, RoleResponse>
+{
+    public async Task<Result<RoleResponse>> Handle(GetRoleByIdQuery query, CancellationToken cancellationToken = default)
+    {
+        if (!currentUser.IsHr)
+        {
+            return Result.Failure<RoleResponse>(AuthErrors.Forbidden);
+        }
+
+        var role = await roleRepository.GetByIdAsync(query.Id, cancellationToken);
+        return role is null
+            ? Result.Failure<RoleResponse>(RoleErrors.NotFound(query.Id))
+            : Result.Success(RoleResponse.FromEntity(role));
+    }
+}
+
+public sealed record DeleteRoleCommand(Guid Id) : ICommand;
+
+public sealed class DeleteRoleCommandHandler(
+    IRoleRepository roleRepository,
+    IUnitOfWork unitOfWork,
+    ICurrentUser currentUser) : ICommandHandler<DeleteRoleCommand>
+{
+    public async Task<Result> Handle(DeleteRoleCommand command, CancellationToken cancellationToken = default)
+    {
+        if (!currentUser.IsHr)
+        {
+            return Result.Failure(AuthErrors.Forbidden);
+        }
+
+        var role = await roleRepository.GetByIdAsync(command.Id, cancellationToken);
+        if (role is null)
+        {
+            return Result.Failure(RoleErrors.NotFound(command.Id));
+        }
+
+        if (string.Equals(role.Name, UserRoles.HR, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(role.Name, UserRoles.Employee, StringComparison.OrdinalIgnoreCase))
+        {
+            return Result.Failure(RoleErrors.SystemRoleProtected(role.Name));
+        }
+
+        roleRepository.Remove(role);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return Result.Success();
+    }
+}

@@ -20,6 +20,17 @@ public sealed class RolesController(IServiceProvider serviceProvider) : BaseCont
         return result.IsSuccess ? Ok(result.Value) : CustomResults.Problem(result, HttpContext);
     }
 
+    [HttpGet("{id:guid}")]
+    [ProducesResponseType(typeof(RoleResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await GetQueryHandler<GetRoleByIdQuery, RoleResponse>()
+            .Handle(new GetRoleByIdQuery(id), cancellationToken);
+
+        return result.IsSuccess ? Ok(result.Value) : CustomResults.Problem(result, HttpContext);
+    }
+
     [HttpGet("permissions")]
     [ProducesResponseType(typeof(IReadOnlyList<string>), StatusCodes.Status200OK)]
     public IActionResult GetAvailablePermissions() => Ok(Permissions.All);
@@ -47,5 +58,17 @@ public sealed class RolesController(IServiceProvider serviceProvider) : BaseCont
             .Handle(new UpdateRoleCommand(id, request.Name, request.Description, request.Permissions), cancellationToken);
 
         return result.IsSuccess ? Ok(result.Value) : CustomResults.Problem(result, HttpContext);
+    }
+
+    [HttpDelete("{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await GetCommandHandler<DeleteRoleCommand>()
+            .Handle(new DeleteRoleCommand(id), cancellationToken);
+
+        return result.IsSuccess ? NoContent() : CustomResults.Problem(result, HttpContext);
     }
 }

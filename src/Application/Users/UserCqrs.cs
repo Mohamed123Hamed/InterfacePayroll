@@ -31,6 +31,35 @@ public sealed record CreateUserRequest(
     string Role,
     Guid? EmployeeId = null);
 
+public sealed record UpdateUserRequest(
+    string FullName,
+    string Email,
+    string Role,
+    string? NewPassword = null,
+    Guid? EmployeeId = null);
+
+public sealed record AssignUserRoleRequest(string? Role);
+
+public sealed record GetUserByIdQuery(Guid Id) : IQuery<UserResponse>;
+
+public sealed class GetUserByIdQueryHandler(
+    IUserRepository userRepository,
+    ICurrentUser currentUser) : IQueryHandler<GetUserByIdQuery, UserResponse>
+{
+    public async Task<Result<UserResponse>> Handle(GetUserByIdQuery query, CancellationToken cancellationToken = default)
+    {
+        if (!currentUser.IsHr)
+        {
+            return Result.Failure<UserResponse>(AuthErrors.Forbidden);
+        }
+
+        var user = await userRepository.GetByIdAsync(query.Id, cancellationToken);
+        return user is null
+            ? Result.Failure<UserResponse>(UserErrors.NotFound(query.Id))
+            : Result.Success(UserResponse.FromEntity(user));
+    }
+}
+
 public sealed record GetUsersQuery(
     int Page = 1,
     int PageSize = 10,
@@ -94,7 +123,7 @@ public sealed class CreateUserCommandHandler(
         }
 
         string normalizedEmail = command.Email.Trim().ToLowerInvariant();
-        if (await userRepository.ExistsByEmailAsync(normalizedEmail, cancellationToken))
+        if (await userRepository.ExistsByEmailAsync(normalizedEmail, null, cancellationToken))
         {
             return Result.Failure<UserResponse>(UserErrors.EmailNotUnique(command.Email.Trim()));
         }
@@ -143,5 +172,95 @@ public sealed class DeleteUserCommandHandler(
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Success();
+    }
+}
+
+public sealed record UpdateUserCommand(
+    Guid Id,
+    string FullName,
+    string Email,
+    string Role,
+    string? NewPassword = null,
+    Guid? EmployeeId = null) : ICommand<UserResponse>;
+
+public sealed class UpdateUserCommandValidator : AbstractValidator<UpdateUserCommand>
+{
+    public UpdateUserCommandValidator()
+    {
+        RuleFor(x => x.Id).NotEmpty();
+        RuleFor(x => x.FullName).NotEmpty().MaximumLength(100);
+        RuleFor(x => x.Email).NotEmpty().EmailAddress().MaximumLength(256);
+        RuleFor(x => x.Role).MaximumLength(50);
+        RuleFor(x => x.NewPassword)
+            .MinimumLength(6)
+            .When(x => !string.IsNullOrWhiteSpace(x.NewPassword))
+            .WithMessage("New password must be at least 6 characters.");
+    }
+}
+
+public sealed class UpdateUserCommandHandler(
+    IUserRepository userRepository,
+    IPasswordHasher passwordHasher,
+    IUnitOfWork unitOfWork,
+    IDateTimeProvider dateTimeProvider,
+    ICurrentUser currentUser) : ICommandHandler<UpdateUserCommand, UserResponse>
+{
+    public async Task<Result<UserResponse>> Handle(UpdateUserCommand command, CancellationToken cancellationToken = default)
+    {
+        if (!currentUser.IsHr)
+        {
+            return Result.Failure<UserResponse>(AuthErrors.Forbidden);
+        }
+
+        var user = await userRepository.GetByIdAsync(command.Id, cancellationToken);
+        if (user is null)
+        {
+            return Result.Failure<UserResponse>(UserErrors.NotFound(command.Id));
+        }
+
+        string normalizedEmail = command.Email.Trim().ToLowerInvariant();
+        if (await userRepository.ExistsByEmailAsync(normalizedEmail, command.Id, cancellationToken))
+        {
+            return Result.Failure<UserResponse>(UserErrors.EmailNotUnique(command.Email.Trim()));
+        }
+
+        string? hashedPassword = string.IsNullOrWhiteSpace(command.NewPassword)
+            ? null
+            : passwordHasher.Hash(command.NewPassword);
+
+        user.Update(command.FullName, command.Email, command.Role, command.EmployeeId, hashedPassword, dateTimeProvider.UtcNow);
+        userRepository.Update(user);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return Result.Success(UserResponse.FromEntity(user));
+    }
+}
+
+public sealed record AssignUserRoleCommand(Guid Id, string? Role) : ICommand<UserResponse>;
+
+public sealed class AssignUserRoleCommandHandler(
+    IUserRepository userRepository,
+    IUnitOfWork unitOfWork,
+    IDateTimeProvider dateTimeProvider,
+    ICurrentUser currentUser) : ICommandHandler<AssignUserRoleCommand, UserResponse>
+{
+    public async Task<Result<UserResponse>> Handle(AssignUserRoleCommand command, CancellationToken cancellationToken = default)
+    {
+        if (!currentUser.IsHr)
+        {
+            return Result.Failure<UserResponse>(AuthErrors.Forbidden);
+        }
+
+        var user = await userRepository.GetByIdAsync(command.Id, cancellationToken);
+        if (user is null)
+        {
+            return Result.Failure<UserResponse>(UserErrors.NotFound(command.Id));
+        }
+
+        user.AssignRole(command.Role, dateTimeProvider.UtcNow);
+        userRepository.Update(user);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return Result.Success(UserResponse.FromEntity(user));
     }
 }

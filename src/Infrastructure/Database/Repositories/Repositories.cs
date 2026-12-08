@@ -164,8 +164,13 @@ internal sealed class UserRepository(ApplicationDbContext dbContext)
             .AsNoTracking()
             .FirstOrDefaultAsync(u => u.Email == normalizedEmail, cancellationToken);
 
-    public async Task<bool> ExistsByEmailAsync(string normalizedEmail, CancellationToken cancellationToken = default) =>
-        await DbSet.AsNoTracking().AnyAsync(u => u.Email == normalizedEmail, cancellationToken);
+    public async Task<bool> ExistsByEmailAsync(
+        string normalizedEmail,
+        Guid? excludeUserId = null,
+        CancellationToken cancellationToken = default) =>
+        await DbSet.AsNoTracking().AnyAsync(
+            u => u.Email == normalizedEmail && (!excludeUserId.HasValue || u.Id != excludeUserId.Value),
+            cancellationToken);
 
     public async Task<PagedResult<User>> GetPagedAsync(
         int page,

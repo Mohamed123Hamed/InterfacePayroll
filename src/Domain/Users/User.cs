@@ -40,6 +40,31 @@ public sealed class User : Entity
             CreatedAtUtc = utcNow
         };
     }
+
+    public void Update(
+        string fullName,
+        string email,
+        string role,
+        Guid? employeeId,
+        string? newPasswordHash,
+        DateTime utcNow)
+    {
+        FullName = fullName.Trim();
+        Email = email.Trim().ToLowerInvariant();
+        Role = string.IsNullOrWhiteSpace(role) ? "Unassigned" : role.Trim();
+        EmployeeId = employeeId;
+        if (!string.IsNullOrWhiteSpace(newPasswordHash))
+        {
+            PasswordHash = newPasswordHash;
+        }
+        UpdatedAtUtc = utcNow;
+    }
+
+    public void AssignRole(string? role, DateTime utcNow)
+    {
+        Role = string.IsNullOrWhiteSpace(role) ? "Unassigned" : role.Trim();
+        UpdatedAtUtc = utcNow;
+    }
 }
 
 public static class AuthErrors

@@ -50,7 +50,7 @@ public interface IEmployeeRepository : IRepository<Employee>
 public interface IUserRepository : IRepository<User>
 {
     Task<User?> GetByEmailAsync(string normalizedEmail, CancellationToken cancellationToken = default);
-    Task<bool> ExistsByEmailAsync(string normalizedEmail, CancellationToken cancellationToken = default);
+    Task<bool> ExistsByEmailAsync(string normalizedEmail, Guid? excludeUserId = null, CancellationToken cancellationToken = default);
     Task<PagedResult<User>> GetPagedAsync(
         int page,
         int pageSize,

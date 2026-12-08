@@ -67,6 +67,9 @@ public static class RoleErrors
 
     public static Error NameNotUnique(string name) =>
         Error.Conflict("Role.NameNotUnique", $"A role named '{name}' already exists.");
+
+    public static Error SystemRoleProtected(string name) =>
+        Error.Problem("Role.SystemRoleProtected", $"Built-in system role '{name}' cannot be deleted.");
 }
 
 public static class UserErrors

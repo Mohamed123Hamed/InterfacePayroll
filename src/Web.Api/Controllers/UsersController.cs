@@ -26,6 +26,17 @@ public sealed class UsersController(IServiceProvider serviceProvider) : BaseCont
         return result.IsSuccess ? Ok(result.Value) : CustomResults.Problem(result, HttpContext);
     }
 
+    [HttpGet("{id:guid}")]
+    [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await GetQueryHandler<GetUserByIdQuery, UserResponse>()
+            .Handle(new GetUserByIdQuery(id), cancellationToken);
+
+        return result.IsSuccess ? Ok(result.Value) : CustomResults.Problem(result, HttpContext);
+    }
+
     [HttpPost]
     [ProducesResponseType(typeof(UserResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
@@ -38,6 +49,32 @@ public sealed class UsersController(IServiceProvider serviceProvider) : BaseCont
                 cancellationToken);
 
         return result.IsSuccess ? Created($"/api/users/{result.Value.Id}", result.Value) : CustomResults.Problem(result, HttpContext);
+    }
+
+    [HttpPut("{id:guid}")]
+    [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Update(Guid id, [FromBody] UpdateUserRequest request, CancellationToken cancellationToken)
+    {
+        var result = await GetCommandHandler<UpdateUserCommand, UserResponse>()
+            .Handle(
+                new UpdateUserCommand(id, request.FullName, request.Email, request.Role, request.NewPassword, request.EmployeeId),
+                cancellationToken);
+
+        return result.IsSuccess ? Ok(result.Value) : CustomResults.Problem(result, HttpContext);
+    }
+
+    [HttpPatch("{id:guid}/role")]
+    [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> AssignRole(Guid id, [FromBody] AssignUserRoleRequest request, CancellationToken cancellationToken)
+    {
+        var result = await GetCommandHandler<AssignUserRoleCommand, UserResponse>()
+            .Handle(new AssignUserRoleCommand(id, request.Role), cancellationToken);
+
+        return result.IsSuccess ? Ok(result.Value) : CustomResults.Problem(result, HttpContext);
     }
 
     [HttpDelete("{id:guid}")]
