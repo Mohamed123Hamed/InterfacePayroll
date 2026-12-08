@@ -11,6 +11,7 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
 {
     public DbSet<Employee> Employees => Set<Employee>();
     public DbSet<User> Users => Set<User>();
+    public DbSet<Role> Roles => Set<Role>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -59,6 +60,16 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
             builder.Property(u => u.FullName).IsRequired().HasMaxLength(100);
             builder.Property(u => u.PasswordHash).IsRequired().HasMaxLength(512);
             builder.Property(u => u.Role).IsRequired().HasMaxLength(50);
+        });
+
+        modelBuilder.Entity<Role>(builder =>
+        {
+            builder.ToTable("Roles");
+            builder.HasKey(r => r.Id);
+            builder.Property(r => r.Name).IsRequired().HasMaxLength(50);
+            builder.HasIndex(r => r.Name).IsUnique();
+            builder.Property(r => r.Description).IsRequired().HasMaxLength(250);
+            builder.Property(r => r.PermissionsCsv).IsRequired().HasMaxLength(1000);
         });
 
         modelBuilder.Entity<AuditLog>(builder =>

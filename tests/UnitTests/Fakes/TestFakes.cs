@@ -58,6 +58,9 @@ internal sealed class InMemoryEmployeeRepository : IEmployeeRepository, IUnitOfW
     public Task<Employee?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         Task.FromResult(_employees.FirstOrDefault(e => e.Id == id));
 
+    public Task<IReadOnlyList<Employee>> GetAllAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Employee>>(_employees.ToList());
+
     public Task<bool> ExistsByEmailAsync(
         string normalizedEmail,
         Guid? excludeEmployeeId = null,

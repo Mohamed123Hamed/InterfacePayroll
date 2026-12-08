@@ -1,8 +1,22 @@
 using Domain.Audit;
 using Domain.Employees;
+using Domain.Users;
 using SharedKernel;
 
 namespace Application.Abstractions.Data;
+
+/// <summary>
+/// Generic repository contract providing standard CRUD primitives across domain entities.
+/// </summary>
+public interface IRepository<TEntity>
+    where TEntity : Entity
+{
+    Task<TEntity?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<TEntity>> GetAllAsync(CancellationToken cancellationToken = default);
+    Task AddAsync(TEntity entity, CancellationToken cancellationToken = default);
+    void Update(TEntity entity);
+    void Remove(TEntity entity);
+}
 
 public interface IAuditLogRepository
 {
@@ -13,9 +27,8 @@ public interface IAuditLogRepository
         CancellationToken cancellationToken = default);
 }
 
-public interface IEmployeeRepository
+public interface IEmployeeRepository : IRepository<Employee>
 {
-    Task<Employee?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<bool> ExistsByEmailAsync(string normalizedEmail, Guid? excludeEmployeeId = null, CancellationToken cancellationToken = default);
     Task<PagedResult<Employee>> GetPagedAsync(
         int page,
@@ -26,14 +39,23 @@ public interface IEmployeeRepository
         CancellationToken cancellationToken = default);
     Task<IReadOnlyList<string>> GetDepartmentsAsync(CancellationToken cancellationToken = default);
     Task<Application.Employees.EmployeeSummaryResponse> GetSummaryAsync(CancellationToken cancellationToken = default);
-    Task AddAsync(Employee employee, CancellationToken cancellationToken = default);
-    void Update(Employee employee);
-    void Remove(Employee employee);
 }
 
-public interface IUserRepository
+public interface IUserRepository : IRepository<User>
 {
-    Task<Domain.Users.User?> GetByEmailAsync(string normalizedEmail, CancellationToken cancellationToken = default);
+    Task<User?> GetByEmailAsync(string normalizedEmail, CancellationToken cancellationToken = default);
+    Task<bool> ExistsByEmailAsync(string normalizedEmail, CancellationToken cancellationToken = default);
+    Task<PagedResult<User>> GetPagedAsync(
+        int page,
+        int pageSize,
+        string? search,
+        string? role,
+        CancellationToken cancellationToken = default);
+}
+
+public interface IRoleRepository : IRepository<Role>
+{
+    Task<bool> ExistsByNameAsync(string name, Guid? excludeRoleId = null, CancellationToken cancellationToken = default);
 }
 
 public interface IUnitOfWork

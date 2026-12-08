@@ -1,0 +1,142 @@
+using Application.Abstractions.Authentication;
+using Application.Abstractions.Data;
+using Application.Abstractions.Messaging;
+using Domain.Users;
+using FluentValidation;
+using SharedKernel;
+
+namespace Application.Roles;
+
+public sealed record RoleResponse(
+    Guid Id,
+    string Name,
+    string Description,
+    IReadOnlyList<string> Permissions,
+    DateTime CreatedAtUtc)
+{
+    public static RoleResponse FromEntity(Role role) => new(
+        role.Id,
+        role.Name,
+        role.Description,
+        role.GetPermissions(),
+        role.CreatedAtUtc);
+}
+
+public sealed record SaveRoleRequest(string Name, string Description, IReadOnlyList<string> Permissions);
+
+public sealed record GetRolesQuery : IQuery<IReadOnlyList<RoleResponse>>;
+
+public sealed class GetRolesQueryHandler(
+    IRoleRepository roleRepository,
+    ICurrentUser currentUser) : IQueryHandler<GetRolesQuery, IReadOnlyList<RoleResponse>>
+{
+    public async Task<Result<IReadOnlyList<RoleResponse>>> Handle(
+        GetRolesQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        if (!currentUser.IsHr)
+        {
+            return Result.Failure<IReadOnlyList<RoleResponse>>(AuthErrors.Forbidden);
+        }
+
+        var roles = await roleRepository.GetAllAsync(cancellationToken);
+        IReadOnlyList<RoleResponse> mapped = roles
+            .OrderBy(r => r.Name)
+            .Select(RoleResponse.FromEntity)
+            .ToList();
+
+        return Result.Success(mapped);
+    }
+}
+
+public sealed record CreateRoleCommand(
+    string Name,
+    string Description,
+    IReadOnlyList<string> Permissions) : ICommand<RoleResponse>;
+
+public sealed class CreateRoleCommandValidator : AbstractValidator<CreateRoleCommand>
+{
+    public CreateRoleCommandValidator()
+    {
+        RuleFor(x => x.Name).NotEmpty().MaximumLength(50);
+        RuleFor(x => x.Description).NotEmpty().MaximumLength(250);
+    }
+}
+
+public sealed class CreateRoleCommandHandler(
+    IRoleRepository roleRepository,
+    IUnitOfWork unitOfWork,
+    IDateTimeProvider dateTimeProvider,
+    ICurrentUser currentUser) : ICommandHandler<CreateRoleCommand, RoleResponse>
+{
+    public async Task<Result<RoleResponse>> Handle(
+        CreateRoleCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        if (!currentUser.IsHr)
+        {
+            return Result.Failure<RoleResponse>(AuthErrors.Forbidden);
+        }
+
+        if (await roleRepository.ExistsByNameAsync(command.Name.Trim(), null, cancellationToken))
+        {
+            return Result.Failure<RoleResponse>(RoleErrors.NameNotUnique(command.Name.Trim()));
+        }
+
+        var role = Role.Create(command.Name, command.Description, command.Permissions ?? [], dateTimeProvider.UtcNow);
+        await roleRepository.AddAsync(role, cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return Result.Success(RoleResponse.FromEntity(role));
+    }
+}
+
+public sealed record UpdateRoleCommand(
+    Guid Id,
+    string Name,
+    string Description,
+    IReadOnlyList<string> Permissions) : ICommand<RoleResponse>;
+
+public sealed class UpdateRoleCommandValidator : AbstractValidator<UpdateRoleCommand>
+{
+    public UpdateRoleCommandValidator()
+    {
+        RuleFor(x => x.Id).NotEmpty();
+        RuleFor(x => x.Name).NotEmpty().MaximumLength(50);
+        RuleFor(x => x.Description).NotEmpty().MaximumLength(250);
+    }
+}
+
+public sealed class UpdateRoleCommandHandler(
+    IRoleRepository roleRepository,
+    IUnitOfWork unitOfWork,
+    IDateTimeProvider dateTimeProvider,
+    ICurrentUser currentUser) : ICommandHandler<UpdateRoleCommand, RoleResponse>
+{
+    public async Task<Result<RoleResponse>> Handle(
+        UpdateRoleCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        if (!currentUser.IsHr)
+        {
+            return Result.Failure<RoleResponse>(AuthErrors.Forbidden);
+        }
+
+        var role = await roleRepository.GetByIdAsync(command.Id, cancellationToken);
+        if (role is null)
+        {
+            return Result.Failure<RoleResponse>(RoleErrors.NotFound(command.Id));
+        }
+
+        if (await roleRepository.ExistsByNameAsync(command.Name.Trim(), command.Id, cancellationToken))
+        {
+            return Result.Failure<RoleResponse>(RoleErrors.NameNotUnique(command.Name.Trim()));
+        }
+
+        role.Update(command.Name, command.Description, command.Permissions ?? [], dateTimeProvider.UtcNow);
+        roleRepository.Update(role);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return Result.Success(RoleResponse.FromEntity(role));
+    }
+}

@@ -1,4 +1,5 @@
 using Application.Abstractions.Data;
+using Domain.Audit;
 using Domain.Employees;
 using Domain.Users;
 using Microsoft.EntityFrameworkCore;
@@ -6,17 +7,35 @@ using SharedKernel;
 
 namespace Infrastructure.Database.Repositories;
 
-internal sealed class EmployeeRepository(ApplicationDbContext dbContext) : IEmployeeRepository
+internal abstract class GenericRepository<TEntity>(ApplicationDbContext dbContext) : IRepository<TEntity>
+    where TEntity : Entity
 {
-    public async Task<Employee?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
-        await dbContext.Employees.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
+    protected ApplicationDbContext DbContext { get; } = dbContext;
+    protected DbSet<TEntity> DbSet => DbContext.Set<TEntity>();
 
+    public virtual async Task<TEntity?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
+        await DbSet.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
+
+    public virtual async Task<IReadOnlyList<TEntity>> GetAllAsync(CancellationToken cancellationToken = default) =>
+        await DbSet.AsNoTracking().ToListAsync(cancellationToken);
+
+    public virtual async Task AddAsync(TEntity entity, CancellationToken cancellationToken = default) =>
+        await DbSet.AddAsync(entity, cancellationToken);
+
+    public virtual void Update(TEntity entity) => DbSet.Update(entity);
+
+    public virtual void Remove(TEntity entity) => DbSet.Remove(entity);
+}
+
+internal sealed class EmployeeRepository(ApplicationDbContext dbContext)
+    : GenericRepository<Employee>(dbContext), IEmployeeRepository
+{
     public async Task<bool> ExistsByEmailAsync(
         string normalizedEmail,
         Guid? excludeEmployeeId = null,
         CancellationToken cancellationToken = default)
     {
-        return await dbContext.Employees
+        return await DbSet
             .AsNoTracking()
             .AnyAsync(
                 e => e.Email == normalizedEmail && (!excludeEmployeeId.HasValue || e.Id != excludeEmployeeId.Value),
@@ -31,7 +50,7 @@ internal sealed class EmployeeRepository(ApplicationDbContext dbContext) : IEmpl
         EmployeeStatus? status,
         CancellationToken cancellationToken = default)
     {
-        IQueryable<Employee> query = dbContext.Employees.AsNoTracking();
+        IQueryable<Employee> query = DbSet.AsNoTracking();
 
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -66,7 +85,7 @@ internal sealed class EmployeeRepository(ApplicationDbContext dbContext) : IEmpl
 
     public async Task<IReadOnlyList<string>> GetDepartmentsAsync(CancellationToken cancellationToken = default)
     {
-        return await dbContext.Employees
+        return await DbSet
             .AsNoTracking()
             .Select(e => e.Department)
             .Distinct()
@@ -76,7 +95,7 @@ internal sealed class EmployeeRepository(ApplicationDbContext dbContext) : IEmpl
 
     public async Task<Application.Employees.EmployeeSummaryResponse> GetSummaryAsync(CancellationToken cancellationToken = default)
     {
-        var employees = await dbContext.Employees
+        var employees = await DbSet
             .AsNoTracking()
             .Select(e => new { e.Status, e.Department, e.BaseMonthlySalary })
             .ToListAsync(cancellationToken);
@@ -99,31 +118,76 @@ internal sealed class EmployeeRepository(ApplicationDbContext dbContext) : IEmpl
             totalActivePayroll,
             avgSalary);
     }
-
-    public async Task AddAsync(Employee employee, CancellationToken cancellationToken = default) =>
-        await dbContext.Employees.AddAsync(employee, cancellationToken);
-
-    public void Update(Employee employee) =>
-        dbContext.Employees.Update(employee);
-
-    public void Remove(Employee employee) =>
-        dbContext.Employees.Remove(employee);
 }
 
-internal sealed class UserRepository(ApplicationDbContext dbContext) : IUserRepository
+internal sealed class UserRepository(ApplicationDbContext dbContext)
+    : GenericRepository<User>(dbContext), IUserRepository
 {
     public async Task<User?> GetByEmailAsync(string normalizedEmail, CancellationToken cancellationToken = default) =>
-        await dbContext.Users
+        await DbSet
             .AsNoTracking()
             .FirstOrDefaultAsync(u => u.Email == normalizedEmail, cancellationToken);
+
+    public async Task<bool> ExistsByEmailAsync(string normalizedEmail, CancellationToken cancellationToken = default) =>
+        await DbSet.AsNoTracking().AnyAsync(u => u.Email == normalizedEmail, cancellationToken);
+
+    public async Task<PagedResult<User>> GetPagedAsync(
+        int page,
+        int pageSize,
+        string? search,
+        string? role,
+        CancellationToken cancellationToken = default)
+    {
+        IQueryable<User> query = DbSet.AsNoTracking();
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            string term = search.Trim().ToLowerInvariant();
+            query = query.Where(u =>
+                u.FullName.ToLower().Contains(term) ||
+                u.Email.ToLower().Contains(term));
+        }
+
+        if (!string.IsNullOrWhiteSpace(role))
+        {
+            string r = role.Trim().ToLowerInvariant();
+            query = query.Where(u => u.Role.ToLower() == r);
+        }
+
+        int totalCount = await query.CountAsync(cancellationToken);
+        var items = await query
+            .OrderBy(u => u.FullName)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+
+        return new PagedResult<User>(items, page, pageSize, totalCount);
+    }
+}
+
+internal sealed class RoleRepository(ApplicationDbContext dbContext)
+    : GenericRepository<Role>(dbContext), IRoleRepository
+{
+    public async Task<bool> ExistsByNameAsync(
+        string name,
+        Guid? excludeRoleId = null,
+        CancellationToken cancellationToken = default)
+    {
+        string normalized = name.Trim().ToLowerInvariant();
+        return await DbSet
+            .AsNoTracking()
+            .AnyAsync(
+                r => r.Name.ToLower() == normalized && (!excludeRoleId.HasValue || r.Id != excludeRoleId.Value),
+                cancellationToken);
+    }
 }
 
 internal sealed class AuditLogRepository(ApplicationDbContext dbContext) : IAuditLogRepository
 {
-    public async Task AddAsync(Domain.Audit.AuditLog log, CancellationToken cancellationToken = default) =>
+    public async Task AddAsync(AuditLog log, CancellationToken cancellationToken = default) =>
         await dbContext.AuditLogs.AddAsync(log, cancellationToken);
 
-    public async Task<IReadOnlyList<Domain.Audit.AuditLog>> GetByEntityAsync(
+    public async Task<IReadOnlyList<AuditLog>> GetByEntityAsync(
         string entityName,
         Guid entityId,
         CancellationToken cancellationToken = default)

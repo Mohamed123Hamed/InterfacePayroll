@@ -29,6 +29,15 @@ public sealed class DatabaseSeeder(
                 "UpdatedAtUtc" TEXT NULL
             );
             CREATE INDEX IF NOT EXISTS "IX_AuditLogs_EntityName_EntityId" ON "AuditLogs" ("EntityName", "EntityId");
+            CREATE TABLE IF NOT EXISTS "Roles" (
+                "Id" TEXT NOT NULL CONSTRAINT "PK_Roles" PRIMARY KEY,
+                "Name" TEXT NOT NULL,
+                "Description" TEXT NOT NULL,
+                "PermissionsCsv" TEXT NOT NULL,
+                "CreatedAtUtc" TEXT NOT NULL,
+                "UpdatedAtUtc" TEXT NULL
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS "IX_Roles_Name" ON "Roles" ("Name");
             """,
             cancellationToken);
 
@@ -136,6 +145,25 @@ public sealed class DatabaseSeeder(
             };
 
             await dbContext.Users.AddRangeAsync(users, cancellationToken);
+        }
+
+        if (!await dbContext.Roles.AnyAsync(cancellationToken))
+        {
+            var roles = new[]
+            {
+                Role.Create(
+                    UserRoles.HR,
+                    "Full HR & Payroll administration access across employees, payslips, users, roles, and audit logs.",
+                    Permissions.All,
+                    now),
+                Role.Create(
+                    UserRoles.Employee,
+                    "Self-service employee access restricted to viewing own profile and monthly payslip.",
+                    [Permissions.PayrollRead],
+                    now)
+            };
+
+            await dbContext.Roles.AddRangeAsync(roles, cancellationToken);
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
