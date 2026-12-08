@@ -3,10 +3,21 @@ using Application.Abstractions.Data;
 using Domain.Audit;
 using Domain.Employees;
 using Domain.Payroll;
+using Domain.Settings;
 using Domain.Users;
 using SharedKernel;
 
 namespace UnitTests.Fakes;
+
+internal sealed class FakeSystemSettingRepository : ISystemSettingRepository
+{
+    public SystemSetting Setting { get; set; } = SystemSetting.CreateDefault(1, new DateTime(2026, 3, 1, 0, 0, 0, DateTimeKind.Utc));
+
+    public Task<SystemSetting> GetOrCreateAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult(Setting);
+
+    public void Update(SystemSetting setting) => Setting = setting;
+}
 
 internal sealed class InMemoryAuditLogRepository : IAuditLogRepository
 {
@@ -68,6 +79,16 @@ internal sealed class InMemoryEmployeeRepository : IEmployeeRepository, IUnitOfW
     {
         bool exists = _employees.Any(e =>
             e.Email == normalizedEmail && (!excludeEmployeeId.HasValue || e.Id != excludeEmployeeId.Value));
+        return Task.FromResult(exists);
+    }
+
+    public Task<bool> ExistsByCodeAsync(
+        string normalizedCode,
+        Guid? excludeEmployeeId = null,
+        CancellationToken cancellationToken = default)
+    {
+        bool exists = _employees.Any(e =>
+            e.Code == normalizedCode && (!excludeEmployeeId.HasValue || e.Id != excludeEmployeeId.Value));
         return Task.FromResult(exists);
     }
 

@@ -4,6 +4,7 @@ namespace Application.Employees;
 
 public sealed record EmployeeResponse(
     Guid Id,
+    string Code,
     string FullName,
     string Email,
     string JobTitle,
@@ -19,6 +20,7 @@ public sealed record EmployeeResponse(
 {
     public static EmployeeResponse FromEntity(Employee employee) => new(
         employee.Id,
+        employee.Code,
         employee.FullName,
         employee.Email,
         employee.JobTitle,
@@ -43,7 +45,8 @@ public sealed record CreateEmployeeRequest(
     EmployeeStatus Status = EmployeeStatus.Active,
     decimal TransportAllowance = 0m,
     decimal HousingAllowance = 0m,
-    decimal OtherDeductions = 0m);
+    decimal OtherDeductions = 0m,
+    string? Code = null);
 
 public sealed record UpdateEmployeeRequest(
     string FullName,
@@ -55,7 +58,8 @@ public sealed record UpdateEmployeeRequest(
     EmployeeStatus Status,
     decimal TransportAllowance = 0m,
     decimal HousingAllowance = 0m,
-    decimal OtherDeductions = 0m);
+    decimal OtherDeductions = 0m,
+    string? Code = null);
 
 public sealed record EmployeeQueryParameters(
     int Page = 1,

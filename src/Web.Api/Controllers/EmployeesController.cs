@@ -95,7 +95,8 @@ public sealed class EmployeesController(IServiceProvider serviceProvider) : Base
             request.Status,
             request.TransportAllowance,
             request.HousingAllowance,
-            request.OtherDeductions);
+            request.OtherDeductions,
+            request.Code);
 
         var result = await GetCommandHandler<CreateEmployeeCommand, EmployeeResponse>()
             .Handle(command, cancellationToken);
@@ -124,7 +125,8 @@ public sealed class EmployeesController(IServiceProvider serviceProvider) : Base
             request.Status,
             request.TransportAllowance,
             request.HousingAllowance,
-            request.OtherDeductions);
+            request.OtherDeductions,
+            request.Code);
 
         var result = await GetCommandHandler<UpdateEmployeeCommand, EmployeeResponse>()
             .Handle(command, cancellationToken);

@@ -5,6 +5,7 @@ namespace Domain.Employees;
 
 public sealed class Employee : Entity
 {
+    public const int CodeMaxLength = 30;
     public const int FullNameMaxLength = 100;
     public const int EmailMaxLength = 256;
     public const int JobTitleMaxLength = 100;
@@ -14,6 +15,7 @@ public sealed class Employee : Entity
     {
     }
 
+    public string Code { get; private set; } = string.Empty;
     public string FullName { get; private set; } = string.Empty;
     public string Email { get; private set; } = string.Empty;
     public string JobTitle { get; private set; } = string.Empty;
@@ -39,11 +41,13 @@ public sealed class Employee : Entity
         decimal housingAllowance,
         decimal otherDeductions,
         DateTime utcNow,
-        Guid? id = null)
+        Guid? id = null,
+        string code = "")
     {
         return new Employee
         {
             Id = id ?? Guid.NewGuid(),
+            Code = code.Trim().ToUpperInvariant(),
             FullName = fullName.Trim(),
             Email = email.Trim().ToLowerInvariant(),
             JobTitle = jobTitle.Trim(),
@@ -69,8 +73,13 @@ public sealed class Employee : Entity
         decimal transportAllowance,
         decimal housingAllowance,
         decimal otherDeductions,
-        DateTime utcNow)
+        DateTime utcNow,
+        string? code = null)
     {
+        if (!string.IsNullOrWhiteSpace(code))
+        {
+            Code = code.Trim().ToUpperInvariant();
+        }
         FullName = fullName.Trim();
         Email = email.Trim().ToLowerInvariant();
         JobTitle = jobTitle.Trim();

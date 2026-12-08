@@ -19,7 +19,8 @@ public sealed record CreateEmployeeCommand(
     EmployeeStatus Status = EmployeeStatus.Active,
     decimal TransportAllowance = 0m,
     decimal HousingAllowance = 0m,
-    decimal OtherDeductions = 0m) : ICommand<EmployeeResponse>;
+    decimal OtherDeductions = 0m,
+    string? Code = null) : ICommand<EmployeeResponse>;
 
 public sealed class CreateEmployeeCommandValidator : AbstractValidator<CreateEmployeeCommand>
 {
@@ -68,6 +69,7 @@ public sealed class CreateEmployeeCommandValidator : AbstractValidator<CreateEmp
 public sealed class CreateEmployeeCommandHandler(
     IEmployeeRepository employeeRepository,
     IAuditLogRepository auditLogRepository,
+    ISystemSettingRepository settingRepository,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider,
     ICurrentUser currentUser) : ICommandHandler<CreateEmployeeCommand, EmployeeResponse>
@@ -88,6 +90,31 @@ public sealed class CreateEmployeeCommandHandler(
         }
 
         DateTime now = dateTimeProvider.UtcNow;
+        var settings = await settingRepository.GetOrCreateAsync(cancellationToken);
+
+        string resolvedCode;
+        if (!string.IsNullOrWhiteSpace(command.Code))
+        {
+            resolvedCode = command.Code.Trim().ToUpperInvariant();
+            if (await employeeRepository.ExistsByCodeAsync(resolvedCode, null, cancellationToken))
+            {
+                return Result.Failure<EmployeeResponse>(EmployeeErrors.CodeNotUnique(resolvedCode));
+            }
+        }
+        else if (settings.AutoGenerateEmployeeCode)
+        {
+            resolvedCode = settings.ConsumeNextEmployeeCode(now);
+            while (await employeeRepository.ExistsByCodeAsync(resolvedCode, null, cancellationToken))
+            {
+                resolvedCode = settings.ConsumeNextEmployeeCode(now);
+            }
+            settingRepository.Update(settings);
+        }
+        else
+        {
+            return Result.Failure<EmployeeResponse>(EmployeeErrors.CodeRequired);
+        }
+
         var employee = Employee.Create(
             command.FullName,
             command.Email,
@@ -99,7 +126,8 @@ public sealed class CreateEmployeeCommandHandler(
             command.TransportAllowance,
             command.HousingAllowance,
             command.OtherDeductions,
-            now);
+            now,
+            code: resolvedCode);
 
         await employeeRepository.AddAsync(employee, cancellationToken);
         await auditLogRepository.AddAsync(
@@ -108,7 +136,7 @@ public sealed class CreateEmployeeCommandHandler(
                 employee.Id,
                 "Created",
                 currentUser.Email ?? "system",
-                $"Created employee '{employee.FullName}' ({employee.JobTitle}, {employee.Department}) with base salary {employee.BaseMonthlySalary:F2}.",
+                $"Created employee [{employee.Code}] '{employee.FullName}' ({employee.JobTitle}, {employee.Department}) with base salary {employee.BaseMonthlySalary:F2}.",
                 now),
             cancellationToken);
 

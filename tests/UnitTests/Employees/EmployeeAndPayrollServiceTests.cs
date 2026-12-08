@@ -25,6 +25,7 @@ public sealed class EmployeeAndPayrollHandlerTests
     {
         var repo = new InMemoryEmployeeRepository();
         var auditRepo = new InMemoryAuditLogRepository();
+        var settingRepo = new FakeSystemSettingRepository();
         var clock = new FakeDateTimeProvider(FixedUtcNow);
         var currentUser = new FakeCurrentUser { Role = UserRoles.HR };
 
@@ -38,7 +39,7 @@ public sealed class EmployeeAndPayrollHandlerTests
             1500m);
 
         return (
-            new CreateEmployeeCommandHandler(repo, auditRepo, repo, clock, currentUser),
+            new CreateEmployeeCommandHandler(repo, auditRepo, settingRepo, repo, clock, currentUser),
             new UpdateEmployeeCommandHandler(repo, auditRepo, repo, clock, currentUser),
             new DeleteEmployeeCommandHandler(repo, auditRepo, repo, clock, currentUser),
             new GetEmployeeAuditLogsQueryHandler(repo, auditRepo, currentUser),
@@ -153,5 +154,33 @@ public sealed class EmployeeAndPayrollHandlerTests
         Assert.Equal(2, logsResult.Value.Count);
         Assert.Contains(logsResult.Value, l => l.Action == "Created");
         Assert.Contains(logsResult.Value, l => l.Action == "Updated" && l.Details.Contains("10000.00 -> 12500.00"));
+    }
+
+    [Fact]
+    public async Task CreateCommand_AutoGeneratesSequentialCode_AndRejectsMissingCodeInManualMode()
+    {
+        var repo = new InMemoryEmployeeRepository();
+        var auditRepo = new InMemoryAuditLogRepository();
+        var settingRepo = new FakeSystemSettingRepository();
+        var clock = new FakeDateTimeProvider(FixedUtcNow);
+        var currentUser = new FakeCurrentUser { Role = UserRoles.HR };
+        var handler = new CreateEmployeeCommandHandler(repo, auditRepo, settingRepo, repo, clock, currentUser);
+
+        var first = await handler.Handle(new CreateEmployeeCommand(
+            "User One", "one@interface.com", "Dev", "Eng", new DateOnly(2025, 1, 1), 10000m));
+        Assert.True(first.IsSuccess);
+        Assert.Equal("EMP-0001", first.Value.Code);
+
+        settingRepo.Setting.Update("Interface", autoGenerateEmployeeCode: false, "EMP-", 2, 4, "USD", FixedUtcNow);
+
+        var missingCode = await handler.Handle(new CreateEmployeeCommand(
+            "User Two", "two@interface.com", "Dev", "Eng", new DateOnly(2025, 1, 1), 10000m));
+        Assert.True(missingCode.IsFailure);
+        Assert.Equal("Employee.CodeRequired", missingCode.Error.Code);
+
+        var manualCode = await handler.Handle(new CreateEmployeeCommand(
+            "User Two", "two@interface.com", "Dev", "Eng", new DateOnly(2025, 1, 1), 10000m, Code: "CUSTOM-99"));
+        Assert.True(manualCode.IsSuccess);
+        Assert.Equal("CUSTOM-99", manualCode.Value.Code);
     }
 }

@@ -20,7 +20,8 @@ public sealed record UpdateEmployeeCommand(
     EmployeeStatus Status,
     decimal TransportAllowance = 0m,
     decimal HousingAllowance = 0m,
-    decimal OtherDeductions = 0m) : ICommand<EmployeeResponse>;
+    decimal OtherDeductions = 0m,
+    string? Code = null) : ICommand<EmployeeResponse>;
 
 public sealed class UpdateEmployeeCommandValidator : AbstractValidator<UpdateEmployeeCommand>
 {
@@ -88,6 +89,15 @@ public sealed class UpdateEmployeeCommandHandler(
             return Result.Failure<EmployeeResponse>(EmployeeErrors.EmailNotUnique(command.Email.Trim()));
         }
 
+        if (!string.IsNullOrWhiteSpace(command.Code))
+        {
+            string normalizedCode = command.Code.Trim().ToUpperInvariant();
+            if (await employeeRepository.ExistsByCodeAsync(normalizedCode, command.Id, cancellationToken))
+            {
+                return Result.Failure<EmployeeResponse>(EmployeeErrors.CodeNotUnique(normalizedCode));
+            }
+        }
+
         string diffSummary = BuildDiffSummary(employee, command);
         DateTime now = dateTimeProvider.UtcNow;
 
@@ -102,7 +112,8 @@ public sealed class UpdateEmployeeCommandHandler(
             command.TransportAllowance,
             command.HousingAllowance,
             command.OtherDeductions,
-            now);
+            now,
+            command.Code);
 
         employeeRepository.Update(employee);
         await auditLogRepository.AddAsync(

@@ -1,5 +1,6 @@
 using Domain.Audit;
 using Domain.Employees;
+using Domain.Settings;
 using Domain.Users;
 using SharedKernel;
 
@@ -30,6 +31,7 @@ public interface IAuditLogRepository
 public interface IEmployeeRepository : IRepository<Employee>
 {
     Task<bool> ExistsByEmailAsync(string normalizedEmail, Guid? excludeEmployeeId = null, CancellationToken cancellationToken = default);
+    Task<bool> ExistsByCodeAsync(string normalizedCode, Guid? excludeEmployeeId = null, CancellationToken cancellationToken = default);
     Task<PagedResult<Employee>> GetPagedAsync(
         int page,
         int pageSize,
@@ -56,6 +58,12 @@ public interface IUserRepository : IRepository<User>
 public interface IRoleRepository : IRepository<Role>
 {
     Task<bool> ExistsByNameAsync(string name, Guid? excludeRoleId = null, CancellationToken cancellationToken = default);
+}
+
+public interface ISystemSettingRepository
+{
+    Task<SystemSetting> GetOrCreateAsync(CancellationToken cancellationToken = default);
+    void Update(SystemSetting setting);
 }
 
 public interface IUnitOfWork

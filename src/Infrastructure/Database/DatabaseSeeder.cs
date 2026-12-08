@@ -38,8 +38,30 @@ public sealed class DatabaseSeeder(
                 "UpdatedAtUtc" TEXT NULL
             );
             CREATE UNIQUE INDEX IF NOT EXISTS "IX_Roles_Name" ON "Roles" ("Name");
+            CREATE TABLE IF NOT EXISTS "SystemSettings" (
+                "Id" TEXT NOT NULL CONSTRAINT "PK_SystemSettings" PRIMARY KEY,
+                "CompanyName" TEXT NOT NULL,
+                "AutoGenerateEmployeeCode" INTEGER NOT NULL,
+                "EmployeeCodePrefix" TEXT NOT NULL,
+                "EmployeeCodeNextNumber" INTEGER NOT NULL,
+                "EmployeeCodePadding" INTEGER NOT NULL,
+                "DefaultCurrency" TEXT NOT NULL,
+                "CreatedAtUtc" TEXT NOT NULL,
+                "UpdatedAtUtc" TEXT NULL
+            );
             """,
             cancellationToken);
+
+        try
+        {
+            await dbContext.Database.ExecuteSqlRawAsync(
+                """ALTER TABLE "Employees" ADD COLUMN "Code" TEXT NOT NULL DEFAULT '';""",
+                cancellationToken);
+        }
+        catch
+        {
+            // Column already exists
+        }
 
         DateTime now = dateTimeProvider.UtcNow;
 
@@ -59,7 +81,8 @@ public sealed class DatabaseSeeder(
                     2500m,
                     300m,
                     now,
-                    DemoEmployeeId),
+                    DemoEmployeeId,
+                    "EMP-0001"),
                 Employee.Create(
                     "Omar Hassan",
                     "omar.hassan@interface.com",
@@ -71,7 +94,8 @@ public sealed class DatabaseSeeder(
                     1500m,
                     3000m,
                     0m,
-                    now),
+                    now,
+                    code: "EMP-0002"),
                 Employee.Create(
                     "Nour El-Din",
                     "nour.eldin@interface.com",
@@ -83,7 +107,8 @@ public sealed class DatabaseSeeder(
                     1000m,
                     0m,
                     250m,
-                    now),
+                    now,
+                    code: "EMP-0003"),
                 Employee.Create(
                     "Mona Khaled",
                     "mona.khaled@interface.com",
@@ -95,7 +120,8 @@ public sealed class DatabaseSeeder(
                     0m,
                     0m,
                     0m,
-                    now),
+                    now,
+                    code: "EMP-0004"),
                 Employee.Create(
                     "Karim Mostafa",
                     "karim.mostafa@interface.com",
@@ -107,7 +133,8 @@ public sealed class DatabaseSeeder(
                     800m,
                     1500m,
                     150m,
-                    now),
+                    now,
+                    code: "EMP-0005"),
                 Employee.Create(
                     "Youssef Tarek",
                     "youssef.tarek@interface.com",
@@ -119,7 +146,8 @@ public sealed class DatabaseSeeder(
                     500m,
                     1000m,
                     0m,
-                    now)
+                    now,
+                    code: "EMP-0006")
             };
 
             await dbContext.Employees.AddRangeAsync(employees, cancellationToken);
@@ -167,6 +195,44 @@ public sealed class DatabaseSeeder(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Backfill missing employee codes for existing databases
+        var missingCodes = await dbContext.Employees
+            .Where(e => string.IsNullOrEmpty(e.Code))
+            .OrderBy(e => e.CreatedAtUtc)
+            .ToListAsync(cancellationToken);
+
+        if (missingCodes.Count > 0)
+        {
+            int seq = 1;
+            foreach (var emp in missingCodes)
+            {
+                emp.Update(
+                    emp.FullName,
+                    emp.Email,
+                    emp.JobTitle,
+                    emp.Department,
+                    emp.HireDate,
+                    emp.BaseMonthlySalary,
+                    emp.Status,
+                    emp.TransportAllowance,
+                    emp.HousingAllowance,
+                    emp.OtherDeductions,
+                    now,
+                    $"EMP-{seq:D4}");
+                seq++;
+            }
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+
+        if (!await dbContext.SystemSettings.AnyAsync(cancellationToken))
+        {
+            int count = await dbContext.Employees.CountAsync(cancellationToken);
+            await dbContext.SystemSettings.AddAsync(
+                Domain.Settings.SystemSetting.CreateDefault(count + 1, now),
+                cancellationToken);
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
 
         if (!await dbContext.AuditLogs.AnyAsync(cancellationToken))
         {

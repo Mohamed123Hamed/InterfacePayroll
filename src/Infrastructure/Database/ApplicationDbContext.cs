@@ -1,6 +1,7 @@
 using Application.Abstractions.Data;
 using Domain.Audit;
 using Domain.Employees;
+using Domain.Settings;
 using Domain.Users;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,6 +14,7 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
     public DbSet<User> Users => Set<User>();
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -20,6 +22,10 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
         {
             builder.ToTable("Employees");
             builder.HasKey(e => e.Id);
+
+            builder.Property(e => e.Code)
+                .IsRequired()
+                .HasMaxLength(Employee.CodeMaxLength);
 
             builder.Property(e => e.FullName)
                 .IsRequired()
@@ -82,6 +88,15 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
             builder.Property(a => a.PerformedBy).IsRequired().HasMaxLength(256);
             builder.Property(a => a.Details).IsRequired().HasMaxLength(2000);
             builder.HasIndex(a => new { a.EntityName, a.EntityId });
+        });
+
+        modelBuilder.Entity<SystemSetting>(builder =>
+        {
+            builder.ToTable("SystemSettings");
+            builder.HasKey(s => s.Id);
+            builder.Property(s => s.CompanyName).IsRequired().HasMaxLength(SystemSetting.CompanyNameMaxLength);
+            builder.Property(s => s.EmployeeCodePrefix).IsRequired().HasMaxLength(SystemSetting.PrefixMaxLength);
+            builder.Property(s => s.DefaultCurrency).IsRequired().HasMaxLength(10);
         });
     }
 }

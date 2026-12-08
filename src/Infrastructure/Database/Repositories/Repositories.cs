@@ -1,6 +1,7 @@
 using Application.Abstractions.Data;
 using Domain.Audit;
 using Domain.Employees;
+using Domain.Settings;
 using Domain.Users;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
@@ -42,6 +43,18 @@ internal sealed class EmployeeRepository(ApplicationDbContext dbContext)
                 cancellationToken);
     }
 
+    public async Task<bool> ExistsByCodeAsync(
+        string normalizedCode,
+        Guid? excludeEmployeeId = null,
+        CancellationToken cancellationToken = default)
+    {
+        return await DbSet
+            .AsNoTracking()
+            .AnyAsync(
+                e => e.Code == normalizedCode && (!excludeEmployeeId.HasValue || e.Id != excludeEmployeeId.Value),
+                cancellationToken);
+    }
+
     public async Task<PagedResult<Employee>> GetPagedAsync(
         int page,
         int pageSize,
@@ -56,6 +69,7 @@ internal sealed class EmployeeRepository(ApplicationDbContext dbContext)
         {
             string term = search.Trim().ToLowerInvariant();
             query = query.Where(e =>
+                e.Code.ToLower().Contains(term) ||
                 e.FullName.ToLower().Contains(term) ||
                 e.Email.ToLower().Contains(term) ||
                 e.JobTitle.ToLower().Contains(term));
@@ -198,4 +212,26 @@ internal sealed class AuditLogRepository(ApplicationDbContext dbContext) : IAudi
             .OrderByDescending(a => a.CreatedAtUtc)
             .ToListAsync(cancellationToken);
     }
+}
+
+internal sealed class SystemSettingRepository(
+    ApplicationDbContext dbContext,
+    IDateTimeProvider dateTimeProvider) : ISystemSettingRepository
+{
+    public async Task<SystemSetting> GetOrCreateAsync(CancellationToken cancellationToken = default)
+    {
+        var setting = await dbContext.SystemSettings.FirstOrDefaultAsync(cancellationToken);
+        if (setting is not null)
+        {
+            return setting;
+        }
+
+        int count = await dbContext.Employees.CountAsync(cancellationToken);
+        setting = SystemSetting.CreateDefault(count + 1, dateTimeProvider.UtcNow);
+        await dbContext.SystemSettings.AddAsync(setting, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return setting;
+    }
+
+    public void Update(SystemSetting setting) => dbContext.SystemSettings.Update(setting);
 }
