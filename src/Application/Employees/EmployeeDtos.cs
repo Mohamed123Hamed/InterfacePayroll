@@ -1,0 +1,65 @@
+using Domain.Employees;
+
+namespace Application.Employees;
+
+public sealed record EmployeeResponse(
+    Guid Id,
+    string FullName,
+    string Email,
+    string JobTitle,
+    string Department,
+    DateOnly HireDate,
+    decimal BaseMonthlySalary,
+    decimal TransportAllowance,
+    decimal HousingAllowance,
+    decimal OtherDeductions,
+    EmployeeStatus Status,
+    DateTime CreatedAtUtc,
+    DateTime? UpdatedAtUtc)
+{
+    public static EmployeeResponse FromEntity(Employee employee) => new(
+        employee.Id,
+        employee.FullName,
+        employee.Email,
+        employee.JobTitle,
+        employee.Department,
+        employee.HireDate,
+        employee.BaseMonthlySalary,
+        employee.TransportAllowance,
+        employee.HousingAllowance,
+        employee.OtherDeductions,
+        employee.Status,
+        employee.CreatedAtUtc,
+        employee.UpdatedAtUtc);
+}
+
+public sealed record CreateEmployeeRequest(
+    string FullName,
+    string Email,
+    string JobTitle,
+    string Department,
+    DateOnly HireDate,
+    decimal BaseMonthlySalary,
+    EmployeeStatus Status = EmployeeStatus.Active,
+    decimal TransportAllowance = 0m,
+    decimal HousingAllowance = 0m,
+    decimal OtherDeductions = 0m);
+
+public sealed record UpdateEmployeeRequest(
+    string FullName,
+    string Email,
+    string JobTitle,
+    string Department,
+    DateOnly HireDate,
+    decimal BaseMonthlySalary,
+    EmployeeStatus Status,
+    decimal TransportAllowance = 0m,
+    decimal HousingAllowance = 0m,
+    decimal OtherDeductions = 0m);
+
+public sealed record EmployeeQueryParameters(
+    int Page = 1,
+    int PageSize = 10,
+    string? Search = null,
+    string? Department = null,
+    EmployeeStatus? Status = null);

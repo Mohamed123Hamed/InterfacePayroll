@@ -1,0 +1,62 @@
+using Application.Abstractions.Data;
+using Domain.Employees;
+using Domain.Users;
+using Microsoft.EntityFrameworkCore;
+
+namespace Infrastructure.Database;
+
+public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
+    : DbContext(options), IUnitOfWork
+{
+    public DbSet<Employee> Employees => Set<Employee>();
+    public DbSet<User> Users => Set<User>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Employee>(builder =>
+        {
+            builder.ToTable("Employees");
+            builder.HasKey(e => e.Id);
+
+            builder.Property(e => e.FullName)
+                .IsRequired()
+                .HasMaxLength(Employee.FullNameMaxLength);
+
+            builder.Property(e => e.Email)
+                .IsRequired()
+                .HasMaxLength(Employee.EmailMaxLength);
+
+            builder.HasIndex(e => e.Email).IsUnique();
+
+            builder.Property(e => e.JobTitle)
+                .IsRequired()
+                .HasMaxLength(Employee.JobTitleMaxLength);
+
+            builder.Property(e => e.Department)
+                .IsRequired()
+                .HasMaxLength(Employee.DepartmentMaxLength);
+
+            builder.Property(e => e.BaseMonthlySalary).HasPrecision(18, 2);
+            builder.Property(e => e.TransportAllowance).HasPrecision(18, 2);
+            builder.Property(e => e.HousingAllowance).HasPrecision(18, 2);
+            builder.Property(e => e.OtherDeductions).HasPrecision(18, 2);
+
+            builder.Property(e => e.Status)
+                .HasConversion<string>()
+                .HasMaxLength(20)
+                .IsRequired();
+        });
+
+        modelBuilder.Entity<User>(builder =>
+        {
+            builder.ToTable("Users");
+            builder.HasKey(u => u.Id);
+
+            builder.Property(u => u.Email).IsRequired().HasMaxLength(256);
+            builder.HasIndex(u => u.Email).IsUnique();
+            builder.Property(u => u.FullName).IsRequired().HasMaxLength(100);
+            builder.Property(u => u.PasswordHash).IsRequired().HasMaxLength(512);
+            builder.Property(u => u.Role).IsRequired().HasMaxLength(50);
+        });
+    }
+}

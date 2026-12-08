@@ -1,0 +1,105 @@
+using Application.Abstractions.Authentication;
+using Application.Abstractions.Data;
+using Domain.Employees;
+using Domain.Payroll;
+using Domain.Users;
+using SharedKernel;
+
+namespace UnitTests.Fakes;
+
+internal sealed class FakeDateTimeProvider(DateTime utcNow) : IDateTimeProvider
+{
+    public DateTime UtcNow { get; set; } = utcNow;
+}
+
+internal sealed class FakeCurrentUser : ICurrentUser
+{
+    public Guid? UserId { get; set; } = Guid.NewGuid();
+    public string? Email { get; set; } = "hr@interface.com";
+    public string? Role { get; set; } = UserRoles.HR;
+    public Guid? EmployeeId { get; set; }
+}
+
+internal sealed class FakePayrollConfigurationProvider(PayrollConfiguration configuration)
+    : IPayrollConfigurationProvider
+{
+    public PayrollConfiguration GetConfiguration() => configuration;
+}
+
+internal sealed class InMemoryEmployeeRepository : IEmployeeRepository, IUnitOfWork
+{
+    private readonly List<Employee> _employees = [];
+    public int SaveChangesCount { get; private set; }
+
+    public Task<Employee?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
+        Task.FromResult(_employees.FirstOrDefault(e => e.Id == id));
+
+    public Task<bool> ExistsByEmailAsync(
+        string normalizedEmail,
+        Guid? excludeEmployeeId = null,
+        CancellationToken cancellationToken = default)
+    {
+        bool exists = _employees.Any(e =>
+            e.Email == normalizedEmail && (!excludeEmployeeId.HasValue || e.Id != excludeEmployeeId.Value));
+        return Task.FromResult(exists);
+    }
+
+    public Task<PagedResult<Employee>> GetPagedAsync(
+        int page,
+        int pageSize,
+        string? search,
+        string? department,
+        EmployeeStatus? status,
+        CancellationToken cancellationToken = default)
+    {
+        IEnumerable<Employee> query = _employees;
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            string term = search.Trim().ToLowerInvariant();
+            query = query.Where(e =>
+                e.FullName.ToLowerInvariant().Contains(term) ||
+                e.Email.ToLowerInvariant().Contains(term) ||
+                e.JobTitle.ToLowerInvariant().Contains(term));
+        }
+
+        if (!string.IsNullOrWhiteSpace(department))
+        {
+            query = query.Where(e => e.Department.Equals(department.Trim(), StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (status.HasValue)
+        {
+            query = query.Where(e => e.Status == status.Value);
+        }
+
+        var list = query.OrderBy(e => e.FullName).ToList();
+        var items = list.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+        return Task.FromResult(new PagedResult<Employee>(items, page, pageSize, list.Count));
+    }
+
+    public Task<IReadOnlyList<string>> GetDepartmentsAsync(CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<string> departments = _employees.Select(e => e.Department).Distinct().OrderBy(d => d).ToList();
+        return Task.FromResult(departments);
+    }
+
+    public Task AddAsync(Employee employee, CancellationToken cancellationToken = default)
+    {
+        _employees.Add(employee);
+        return Task.CompletedTask;
+    }
+
+    public void Update(Employee employee)
+    {
+        // In-memory reference is already mutated.
+    }
+
+    public void Remove(Employee employee) => _employees.Remove(employee);
+
+    public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        SaveChangesCount++;
+        return Task.FromResult(1);
+    }
+}
