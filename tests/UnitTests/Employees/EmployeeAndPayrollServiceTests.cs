@@ -1,5 +1,8 @@
-using Application.Employees;
-using Application.Payroll;
+using Application.Employees.Commands.CreateEmployee;
+using Application.Employees.Commands.DeleteEmployee;
+using Application.Employees.Commands.UpdateEmployee;
+using Application.Employees.Queries.Metadata;
+using Application.Payroll.Queries.GetPayslip;
 using Domain.Employees;
 using Domain.Payroll;
 using Domain.Users;
@@ -8,25 +11,22 @@ using UnitTests.Fakes;
 
 namespace UnitTests.Employees;
 
-public sealed class EmployeeAndPayrollServiceTests
+public sealed class EmployeeAndPayrollHandlerTests
 {
     private static readonly DateTime FixedUtcNow = new(2026, 3, 15, 10, 0, 0, DateTimeKind.Utc);
 
-    private static (EmployeeService EmployeeService, PayrollService PayrollService, InMemoryEmployeeRepository Repo, FakeCurrentUser CurrentUser) CreateSut()
+    private static (
+        CreateEmployeeCommandHandler CreateHandler,
+        UpdateEmployeeCommandHandler UpdateHandler,
+        DeleteEmployeeCommandHandler DeleteHandler,
+        GetEmployeeAuditLogsQueryHandler AuditHandler,
+        GetPayslipQueryHandler PayslipHandler,
+        FakeCurrentUser CurrentUser) CreateSut()
     {
         var repo = new InMemoryEmployeeRepository();
         var auditRepo = new InMemoryAuditLogRepository();
         var clock = new FakeDateTimeProvider(FixedUtcNow);
         var currentUser = new FakeCurrentUser { Role = UserRoles.HR };
-
-        var employeeService = new EmployeeService(
-            repo,
-            auditRepo,
-            repo,
-            clock,
-            currentUser,
-            new CreateEmployeeRequestValidator(clock),
-            new UpdateEmployeeRequestValidator(clock));
 
         var config = new PayrollConfiguration(
             [
@@ -37,20 +37,20 @@ public sealed class EmployeeAndPayrollServiceTests
             0.11m,
             1500m);
 
-        var payrollService = new PayrollService(
-            repo,
-            new PayrollCalculator(),
-            new FakePayrollConfigurationProvider(config),
+        return (
+            new CreateEmployeeCommandHandler(repo, auditRepo, repo, clock, currentUser),
+            new UpdateEmployeeCommandHandler(repo, auditRepo, repo, clock, currentUser),
+            new DeleteEmployeeCommandHandler(repo, auditRepo, repo, clock, currentUser),
+            new GetEmployeeAuditLogsQueryHandler(repo, auditRepo, currentUser),
+            new GetPayslipQueryHandler(repo, new PayrollCalculator(), new FakePayrollConfigurationProvider(config), currentUser),
             currentUser);
-
-        return (employeeService, payrollService, repo, currentUser);
     }
 
     [Fact]
-    public async Task CreateAsync_DuplicateEmail_ReturnsConflict()
+    public async Task CreateCommand_DuplicateEmail_ReturnsConflict()
     {
-        var (service, _, _, _) = CreateSut();
-        var request = new CreateEmployeeRequest(
+        var (createHandler, _, _, _, _, _) = CreateSut();
+        var command = new CreateEmployeeCommand(
             "Sara Ahmed",
             "sara@interface.com",
             "Engineer",
@@ -58,8 +58,8 @@ public sealed class EmployeeAndPayrollServiceTests
             new DateOnly(2025, 1, 1),
             15000m);
 
-        var first = await service.CreateAsync(request);
-        var second = await service.CreateAsync(request with { Email = "SARA@interface.com" });
+        var first = await createHandler.Handle(command);
+        var second = await createHandler.Handle(command with { Email = "SARA@interface.com" });
 
         Assert.True(first.IsSuccess);
         Assert.True(second.IsFailure);
@@ -68,10 +68,10 @@ public sealed class EmployeeAndPayrollServiceTests
     }
 
     [Fact]
-    public async Task GetPayslipAsync_EmployeeRoleViewingOwnPayslip_Succeeds()
+    public async Task GetPayslipQuery_EmployeeRoleViewingOwnPayslip_Succeeds()
     {
-        var (employeeService, payrollService, _, currentUser) = CreateSut();
-        var created = await employeeService.CreateAsync(new CreateEmployeeRequest(
+        var (createHandler, _, _, _, payslipHandler, currentUser) = CreateSut();
+        var created = await createHandler.Handle(new CreateEmployeeCommand(
             "Sara Ahmed",
             "sara@interface.com",
             "Engineer",
@@ -82,17 +82,17 @@ public sealed class EmployeeAndPayrollServiceTests
         currentUser.Role = UserRoles.Employee;
         currentUser.EmployeeId = created.Value.Id;
 
-        var payslipResult = await payrollService.GetPayslipAsync(created.Value.Id, "2026-03");
+        var payslipResult = await payslipHandler.Handle(new GetPayslipQuery(created.Value.Id, "2026-03"));
 
         Assert.True(payslipResult.IsSuccess);
         Assert.Equal(created.Value.Id, payslipResult.Value.EmployeeId);
     }
 
     [Fact]
-    public async Task GetPayslipAsync_EmployeeRoleViewingAnotherEmployee_ReturnsForbidden()
+    public async Task GetPayslipQuery_EmployeeRoleViewingAnotherEmployee_ReturnsForbidden()
     {
-        var (employeeService, payrollService, _, currentUser) = CreateSut();
-        var created = await employeeService.CreateAsync(new CreateEmployeeRequest(
+        var (createHandler, _, _, _, payslipHandler, currentUser) = CreateSut();
+        var created = await createHandler.Handle(new CreateEmployeeCommand(
             "Omar Hassan",
             "omar@interface.com",
             "Architect",
@@ -103,30 +103,30 @@ public sealed class EmployeeAndPayrollServiceTests
         currentUser.Role = UserRoles.Employee;
         currentUser.EmployeeId = Guid.NewGuid();
 
-        var payslipResult = await payrollService.GetPayslipAsync(created.Value.Id, "2026-03");
+        var payslipResult = await payslipHandler.Handle(new GetPayslipQuery(created.Value.Id, "2026-03"));
 
         Assert.True(payslipResult.IsFailure);
         Assert.Equal(ErrorType.Forbidden, payslipResult.Error.Type);
     }
 
     [Fact]
-    public async Task DeleteAsync_EmployeeRole_ReturnsForbidden()
+    public async Task DeleteCommand_EmployeeRole_ReturnsForbidden()
     {
-        var (employeeService, _, _, currentUser) = CreateSut();
+        var (_, _, deleteHandler, _, _, currentUser) = CreateSut();
         currentUser.Role = UserRoles.Employee;
 
-        var result = await employeeService.DeleteAsync(Guid.NewGuid());
+        var result = await deleteHandler.Handle(new DeleteEmployeeCommand(Guid.NewGuid()));
 
         Assert.True(result.IsFailure);
         Assert.Equal(ErrorType.Forbidden, result.Error.Type);
     }
 
     [Fact]
-    public async Task CreateAndUpdate_RecordsAuditTrailEntries()
+    public async Task CreateAndUpdateCommands_RecordAuditTrailEntries()
     {
-        var (employeeService, _, _, _) = CreateSut();
+        var (createHandler, updateHandler, _, auditHandler, _, _) = CreateSut();
 
-        var created = await employeeService.CreateAsync(new CreateEmployeeRequest(
+        var created = await createHandler.Handle(new CreateEmployeeCommand(
             "Mona Khaled",
             "mona@interface.com",
             "HR Specialist",
@@ -136,7 +136,8 @@ public sealed class EmployeeAndPayrollServiceTests
 
         Assert.True(created.IsSuccess);
 
-        var updated = await employeeService.UpdateAsync(created.Value.Id, new UpdateEmployeeRequest(
+        var updated = await updateHandler.Handle(new UpdateEmployeeCommand(
+            created.Value.Id,
             "Mona Khaled",
             "mona@interface.com",
             "Senior HR Specialist",
@@ -147,7 +148,7 @@ public sealed class EmployeeAndPayrollServiceTests
 
         Assert.True(updated.IsSuccess);
 
-        var logsResult = await employeeService.GetAuditLogsAsync(created.Value.Id);
+        var logsResult = await auditHandler.Handle(new GetEmployeeAuditLogsQuery(created.Value.Id));
         Assert.True(logsResult.IsSuccess);
         Assert.Equal(2, logsResult.Value.Count);
         Assert.Contains(logsResult.Value, l => l.Action == "Created");

@@ -1,5 +1,11 @@
 using Application.Employees;
-using Application.Payroll;
+using Application.Employees.Commands.CreateEmployee;
+using Application.Employees.Commands.DeleteEmployee;
+using Application.Employees.Commands.UpdateEmployee;
+using Application.Employees.Queries.GetEmployeeById;
+using Application.Employees.Queries.GetEmployees;
+using Application.Employees.Queries.Metadata;
+using Application.Payroll.Queries.GetPayslip;
 using Domain.Payroll;
 using Domain.Users;
 using Microsoft.AspNetCore.Authorization;
@@ -9,19 +15,20 @@ using Web.Api.Extensions;
 
 namespace Web.Api.Controllers;
 
-[ApiController]
 [Route("api/employees")]
 [Authorize]
-public sealed class EmployeesController(
-    IEmployeeService employeeService,
-    IPayrollService payrollService) : ControllerBase
+public sealed class EmployeesController(IServiceProvider serviceProvider) : BaseController(serviceProvider)
 {
     [HttpGet]
     [Authorize(Roles = UserRoles.HR)]
     [ProducesResponseType(typeof(PagedResult<EmployeeResponse>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAll([FromQuery] EmployeeQueryParameters query, CancellationToken cancellationToken)
     {
-        var result = await employeeService.GetAllAsync(query, cancellationToken);
+        var result = await GetQueryHandler<GetEmployeesQuery, PagedResult<EmployeeResponse>>()
+            .Handle(
+                new GetEmployeesQuery(query.Page, query.PageSize, query.Search, query.Department, query.Status),
+                cancellationToken);
+
         return result.IsSuccess ? Ok(result.Value) : CustomResults.Problem(result, HttpContext);
     }
 
@@ -30,7 +37,9 @@ public sealed class EmployeesController(
     [ProducesResponseType(typeof(IReadOnlyList<string>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetDepartments(CancellationToken cancellationToken)
     {
-        var result = await employeeService.GetDepartmentsAsync(cancellationToken);
+        var result = await GetQueryHandler<GetDepartmentsQuery, IReadOnlyList<string>>()
+            .Handle(new GetDepartmentsQuery(), cancellationToken);
+
         return result.IsSuccess ? Ok(result.Value) : CustomResults.Problem(result, HttpContext);
     }
 
@@ -39,7 +48,9 @@ public sealed class EmployeesController(
     [ProducesResponseType(typeof(EmployeeSummaryResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetSummary(CancellationToken cancellationToken)
     {
-        var result = await employeeService.GetSummaryAsync(cancellationToken);
+        var result = await GetQueryHandler<GetEmployeeSummaryQuery, EmployeeSummaryResponse>()
+            .Handle(new GetEmployeeSummaryQuery(), cancellationToken);
+
         return result.IsSuccess ? Ok(result.Value) : CustomResults.Problem(result, HttpContext);
     }
 
@@ -49,7 +60,9 @@ public sealed class EmployeesController(
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken)
     {
-        var result = await employeeService.GetByIdAsync(id, cancellationToken);
+        var result = await GetQueryHandler<GetEmployeeByIdQuery, EmployeeResponse>()
+            .Handle(new GetEmployeeByIdQuery(id), cancellationToken);
+
         return result.IsSuccess ? Ok(result.Value) : CustomResults.Problem(result, HttpContext);
     }
 
@@ -59,7 +72,9 @@ public sealed class EmployeesController(
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetAuditLogs(Guid id, CancellationToken cancellationToken)
     {
-        var result = await employeeService.GetAuditLogsAsync(id, cancellationToken);
+        var result = await GetQueryHandler<GetEmployeeAuditLogsQuery, IReadOnlyList<AuditLogResponse>>()
+            .Handle(new GetEmployeeAuditLogsQuery(id), cancellationToken);
+
         return result.IsSuccess ? Ok(result.Value) : CustomResults.Problem(result, HttpContext);
     }
 
@@ -70,7 +85,21 @@ public sealed class EmployeesController(
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Create([FromBody] CreateEmployeeRequest request, CancellationToken cancellationToken)
     {
-        var result = await employeeService.CreateAsync(request, cancellationToken);
+        var command = new CreateEmployeeCommand(
+            request.FullName,
+            request.Email,
+            request.JobTitle,
+            request.Department,
+            request.HireDate,
+            request.BaseMonthlySalary,
+            request.Status,
+            request.TransportAllowance,
+            request.HousingAllowance,
+            request.OtherDeductions);
+
+        var result = await GetCommandHandler<CreateEmployeeCommand, EmployeeResponse>()
+            .Handle(command, cancellationToken);
+
         return result.IsSuccess
             ? CreatedAtAction(nameof(GetById), new { id = result.Value.Id }, result.Value)
             : CustomResults.Problem(result, HttpContext);
@@ -84,7 +113,22 @@ public sealed class EmployeesController(
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateEmployeeRequest request, CancellationToken cancellationToken)
     {
-        var result = await employeeService.UpdateAsync(id, request, cancellationToken);
+        var command = new UpdateEmployeeCommand(
+            id,
+            request.FullName,
+            request.Email,
+            request.JobTitle,
+            request.Department,
+            request.HireDate,
+            request.BaseMonthlySalary,
+            request.Status,
+            request.TransportAllowance,
+            request.HousingAllowance,
+            request.OtherDeductions);
+
+        var result = await GetCommandHandler<UpdateEmployeeCommand, EmployeeResponse>()
+            .Handle(command, cancellationToken);
+
         return result.IsSuccess ? Ok(result.Value) : CustomResults.Problem(result, HttpContext);
     }
 
@@ -94,7 +138,9 @@ public sealed class EmployeesController(
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
-        var result = await employeeService.DeleteAsync(id, cancellationToken);
+        var result = await GetCommandHandler<DeleteEmployeeCommand>()
+            .Handle(new DeleteEmployeeCommand(id), cancellationToken);
+
         return result.IsSuccess ? NoContent() : CustomResults.Problem(result, HttpContext);
     }
 
@@ -109,7 +155,9 @@ public sealed class EmployeesController(
         [FromQuery] string month,
         CancellationToken cancellationToken)
     {
-        var result = await payrollService.GetPayslipAsync(id, month, cancellationToken);
+        var result = await GetQueryHandler<GetPayslipQuery, Payslip>()
+            .Handle(new GetPayslipQuery(id, month), cancellationToken);
+
         return result.IsSuccess ? Ok(result.Value) : CustomResults.Problem(result, HttpContext);
     }
 }

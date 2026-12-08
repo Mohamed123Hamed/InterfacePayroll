@@ -6,9 +6,9 @@ Backend Web API for the **Interface 2026 Full-Stack Code Assessment**.
 
 ## Tech Stack
 - **Framework:** ASP.NET Core Web API (**.NET 10**)
-- **Architecture:** Clean Architecture (`SharedKernel`, `Domain`, `Application`, `Infrastructure`, `Web.Api`)
+- **Architecture:** Clean Architecture + **CQRS** (`ICommandHandler`, `IQueryHandler`, `ValidationDecorator`, `LoggingDecorator` via `Scrutor`) + Audit Trail
 - **Database:** SQLite via **Entity Framework Core 10** (auto-created and seeded on startup)
-- **Validation & Errors:** **FluentValidation** + **RFC 7807 Problem Details** + global `IExceptionHandler`
+- **Validation & Errors:** **FluentValidation** (automatic decorator pipeline) + **RFC 7807 Problem Details** + global `IExceptionHandler`
 - **Authentication & Authorization:** **JWT Bearer** with server-side RBAC (`HR` and `Employee` roles)
 - **Observability & Docs:** **Serilog** structured logging, **Swagger / OpenAPI**, and `/health` endpoint
 - **Testing:** **xUnit** — 27 isolated unit tests + 6 API integration tests (`WebApplicationFactory`)

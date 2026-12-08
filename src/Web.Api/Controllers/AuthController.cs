@@ -1,13 +1,13 @@
 using Application.Auth;
+using Application.Auth.Commands.Login;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Web.Api.Extensions;
 
 namespace Web.Api.Controllers;
 
-[ApiController]
 [Route("api/auth")]
-public sealed class AuthController(IAuthService authService) : ControllerBase
+public sealed class AuthController(IServiceProvider serviceProvider) : BaseController(serviceProvider)
 {
     [HttpPost("login")]
     [AllowAnonymous]
@@ -16,7 +16,9 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken cancellationToken)
     {
-        var result = await authService.LoginAsync(request, cancellationToken);
+        var result = await GetCommandHandler<LoginCommand, AuthResponse>()
+            .Handle(new LoginCommand(request.Email, request.Password), cancellationToken);
+
         return result.IsSuccess ? Ok(result.Value) : CustomResults.Problem(result, HttpContext);
     }
 }

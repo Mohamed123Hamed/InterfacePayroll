@@ -1,5 +1,5 @@
 using System.Reflection;
-using Application.Employees;
+using Application.Abstractions.Messaging;
 using Domain.Employees;
 using SharedKernel;
 
@@ -13,7 +13,7 @@ public sealed class CleanArchitectureTests
 {
     private static readonly Assembly SharedKernelAssembly = typeof(Result).Assembly;
     private static readonly Assembly DomainAssembly = typeof(Employee).Assembly;
-    private static readonly Assembly ApplicationAssembly = typeof(IEmployeeService).Assembly;
+    private static readonly Assembly ApplicationAssembly = typeof(ICommand).Assembly;
 
     [Fact]
     public void SharedKernel_ShouldNotDependOnAnyInnerOrOuterLayer()
