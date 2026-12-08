@@ -1,11 +1,35 @@
 using Application.Abstractions.Authentication;
 using Application.Abstractions.Data;
+using Domain.Audit;
 using Domain.Employees;
 using Domain.Payroll;
 using Domain.Users;
 using SharedKernel;
 
 namespace UnitTests.Fakes;
+
+internal sealed class InMemoryAuditLogRepository : IAuditLogRepository
+{
+    public List<AuditLog> Logs { get; } = [];
+
+    public Task AddAsync(AuditLog log, CancellationToken cancellationToken = default)
+    {
+        Logs.Add(log);
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<AuditLog>> GetByEntityAsync(
+        string entityName,
+        Guid entityId,
+        CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<AuditLog> result = Logs
+            .Where(l => l.EntityName == entityName && l.EntityId == entityId)
+            .OrderByDescending(l => l.CreatedAtUtc)
+            .ToList();
+        return Task.FromResult(result);
+    }
+}
 
 internal sealed class FakeDateTimeProvider(DateTime utcNow) : IDateTimeProvider
 {

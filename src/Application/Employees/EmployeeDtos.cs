@@ -71,3 +71,22 @@ public sealed record EmployeeSummaryResponse(
     int DepartmentCount,
     decimal TotalMonthlyBasePayroll,
     decimal AverageBaseSalary);
+
+public sealed record AuditLogResponse(
+    Guid Id,
+    string EntityName,
+    Guid EntityId,
+    string Action,
+    string PerformedBy,
+    string Details,
+    DateTime TimestampUtc)
+{
+    public static AuditLogResponse FromEntity(Domain.Audit.AuditLog log) => new(
+        log.Id,
+        log.EntityName,
+        log.EntityId,
+        log.Action,
+        log.PerformedBy,
+        log.Details,
+        log.CreatedAtUtc);
+}

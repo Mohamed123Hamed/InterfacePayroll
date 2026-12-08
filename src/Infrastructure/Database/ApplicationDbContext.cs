@@ -1,4 +1,5 @@
 using Application.Abstractions.Data;
+using Domain.Audit;
 using Domain.Employees;
 using Domain.Users;
 using Microsoft.EntityFrameworkCore;
@@ -10,6 +11,7 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
 {
     public DbSet<Employee> Employees => Set<Employee>();
     public DbSet<User> Users => Set<User>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -57,6 +59,18 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
             builder.Property(u => u.FullName).IsRequired().HasMaxLength(100);
             builder.Property(u => u.PasswordHash).IsRequired().HasMaxLength(512);
             builder.Property(u => u.Role).IsRequired().HasMaxLength(50);
+        });
+
+        modelBuilder.Entity<AuditLog>(builder =>
+        {
+            builder.ToTable("AuditLogs");
+            builder.HasKey(a => a.Id);
+
+            builder.Property(a => a.EntityName).IsRequired().HasMaxLength(100);
+            builder.Property(a => a.Action).IsRequired().HasMaxLength(50);
+            builder.Property(a => a.PerformedBy).IsRequired().HasMaxLength(256);
+            builder.Property(a => a.Details).IsRequired().HasMaxLength(2000);
+            builder.HasIndex(a => new { a.EntityName, a.EntityId });
         });
     }
 }

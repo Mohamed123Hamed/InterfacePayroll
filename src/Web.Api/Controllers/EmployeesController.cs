@@ -53,6 +53,16 @@ public sealed class EmployeesController(
         return result.IsSuccess ? Ok(result.Value) : CustomResults.Problem(result, HttpContext);
     }
 
+    [HttpGet("{id:guid}/audit-logs")]
+    [Authorize(Roles = UserRoles.HR)]
+    [ProducesResponseType(typeof(IReadOnlyList<AuditLogResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetAuditLogs(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await employeeService.GetAuditLogsAsync(id, cancellationToken);
+        return result.IsSuccess ? Ok(result.Value) : CustomResults.Problem(result, HttpContext);
+    }
+
     [HttpPost]
     [Authorize(Roles = UserRoles.HR)]
     [ProducesResponseType(typeof(EmployeeResponse), StatusCodes.Status201Created)]

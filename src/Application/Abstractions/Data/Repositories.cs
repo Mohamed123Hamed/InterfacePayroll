@@ -1,7 +1,17 @@
+using Domain.Audit;
 using Domain.Employees;
 using SharedKernel;
 
 namespace Application.Abstractions.Data;
+
+public interface IAuditLogRepository
+{
+    Task AddAsync(AuditLog log, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<AuditLog>> GetByEntityAsync(
+        string entityName,
+        Guid entityId,
+        CancellationToken cancellationToken = default);
+}
 
 public interface IEmployeeRepository
 {

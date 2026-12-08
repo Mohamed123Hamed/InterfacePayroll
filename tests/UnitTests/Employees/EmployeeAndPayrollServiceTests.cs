@@ -15,11 +15,13 @@ public sealed class EmployeeAndPayrollServiceTests
     private static (EmployeeService EmployeeService, PayrollService PayrollService, InMemoryEmployeeRepository Repo, FakeCurrentUser CurrentUser) CreateSut()
     {
         var repo = new InMemoryEmployeeRepository();
+        var auditRepo = new InMemoryAuditLogRepository();
         var clock = new FakeDateTimeProvider(FixedUtcNow);
         var currentUser = new FakeCurrentUser { Role = UserRoles.HR };
 
         var employeeService = new EmployeeService(
             repo,
+            auditRepo,
             repo,
             clock,
             currentUser,
@@ -117,5 +119,38 @@ public sealed class EmployeeAndPayrollServiceTests
 
         Assert.True(result.IsFailure);
         Assert.Equal(ErrorType.Forbidden, result.Error.Type);
+    }
+
+    [Fact]
+    public async Task CreateAndUpdate_RecordsAuditTrailEntries()
+    {
+        var (employeeService, _, _, _) = CreateSut();
+
+        var created = await employeeService.CreateAsync(new CreateEmployeeRequest(
+            "Mona Khaled",
+            "mona@interface.com",
+            "HR Specialist",
+            "Human Resources",
+            new DateOnly(2025, 1, 1),
+            10000m));
+
+        Assert.True(created.IsSuccess);
+
+        var updated = await employeeService.UpdateAsync(created.Value.Id, new UpdateEmployeeRequest(
+            "Mona Khaled",
+            "mona@interface.com",
+            "Senior HR Specialist",
+            "Human Resources",
+            new DateOnly(2025, 1, 1),
+            12500m,
+            EmployeeStatus.Active));
+
+        Assert.True(updated.IsSuccess);
+
+        var logsResult = await employeeService.GetAuditLogsAsync(created.Value.Id);
+        Assert.True(logsResult.IsSuccess);
+        Assert.Equal(2, logsResult.Value.Count);
+        Assert.Contains(logsResult.Value, l => l.Action == "Created");
+        Assert.Contains(logsResult.Value, l => l.Action == "Updated" && l.Details.Contains("10000.00 -> 12500.00"));
     }
 }

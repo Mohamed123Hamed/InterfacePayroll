@@ -16,6 +16,21 @@ public sealed class DatabaseSeeder(
     public async Task SeedAsync(CancellationToken cancellationToken = default)
     {
         await dbContext.Database.EnsureCreatedAsync(cancellationToken);
+        await dbContext.Database.ExecuteSqlRawAsync(
+            """
+            CREATE TABLE IF NOT EXISTS "AuditLogs" (
+                "Id" TEXT NOT NULL CONSTRAINT "PK_AuditLogs" PRIMARY KEY,
+                "EntityName" TEXT NOT NULL,
+                "EntityId" TEXT NOT NULL,
+                "Action" TEXT NOT NULL,
+                "PerformedBy" TEXT NOT NULL,
+                "Details" TEXT NOT NULL,
+                "CreatedAtUtc" TEXT NOT NULL,
+                "UpdatedAtUtc" TEXT NULL
+            );
+            CREATE INDEX IF NOT EXISTS "IX_AuditLogs_EntityName_EntityId" ON "AuditLogs" ("EntityName", "EntityId");
+            """,
+            cancellationToken);
 
         DateTime now = dateTimeProvider.UtcNow;
 
@@ -124,5 +139,21 @@ public sealed class DatabaseSeeder(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        if (!await dbContext.AuditLogs.AnyAsync(cancellationToken))
+        {
+            var existingEmployees = await dbContext.Employees.AsNoTracking().ToListAsync(cancellationToken);
+            var seedLogs = existingEmployees.Select(emp =>
+                Domain.Audit.AuditLog.Create(
+                    nameof(Employee),
+                    emp.Id,
+                    "Created",
+                    "hr@interface.com",
+                    $"Initial employee record created for '{emp.FullName}' ({emp.JobTitle}, {emp.Department}) with base salary {emp.BaseMonthlySalary:F2}.",
+                    emp.CreatedAtUtc)).ToList();
+
+            await dbContext.AuditLogs.AddRangeAsync(seedLogs, cancellationToken);
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
     }
 }

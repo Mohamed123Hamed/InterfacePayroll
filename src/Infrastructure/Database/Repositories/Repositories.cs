@@ -117,3 +117,21 @@ internal sealed class UserRepository(ApplicationDbContext dbContext) : IUserRepo
             .AsNoTracking()
             .FirstOrDefaultAsync(u => u.Email == normalizedEmail, cancellationToken);
 }
+
+internal sealed class AuditLogRepository(ApplicationDbContext dbContext) : IAuditLogRepository
+{
+    public async Task AddAsync(Domain.Audit.AuditLog log, CancellationToken cancellationToken = default) =>
+        await dbContext.AuditLogs.AddAsync(log, cancellationToken);
+
+    public async Task<IReadOnlyList<Domain.Audit.AuditLog>> GetByEntityAsync(
+        string entityName,
+        Guid entityId,
+        CancellationToken cancellationToken = default)
+    {
+        return await dbContext.AuditLogs
+            .AsNoTracking()
+            .Where(a => a.EntityName == entityName && a.EntityId == entityId)
+            .OrderByDescending(a => a.CreatedAtUtc)
+            .ToListAsync(cancellationToken);
+    }
+}

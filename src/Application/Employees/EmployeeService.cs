@@ -1,5 +1,6 @@
 using Application.Abstractions.Authentication;
 using Application.Abstractions.Data;
+using Domain.Audit;
 using Domain.Employees;
 using Domain.Users;
 using FluentValidation;
@@ -13,6 +14,7 @@ public interface IEmployeeService
     Task<Result<IReadOnlyList<string>>> GetDepartmentsAsync(CancellationToken cancellationToken = default);
     Task<Result<EmployeeSummaryResponse>> GetSummaryAsync(CancellationToken cancellationToken = default);
     Task<Result<EmployeeResponse>> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<Result<IReadOnlyList<AuditLogResponse>>> GetAuditLogsAsync(Guid employeeId, CancellationToken cancellationToken = default);
     Task<Result<EmployeeResponse>> CreateAsync(CreateEmployeeRequest request, CancellationToken cancellationToken = default);
     Task<Result<EmployeeResponse>> UpdateAsync(Guid id, UpdateEmployeeRequest request, CancellationToken cancellationToken = default);
     Task<Result> DeleteAsync(Guid id, CancellationToken cancellationToken = default);
@@ -20,6 +22,7 @@ public interface IEmployeeService
 
 public sealed class EmployeeService(
     IEmployeeRepository employeeRepository,
+    IAuditLogRepository auditLogRepository,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider,
     ICurrentUser currentUser,
@@ -27,6 +30,7 @@ public sealed class EmployeeService(
     IValidator<UpdateEmployeeRequest> updateValidator) : IEmployeeService
 {
     private const int MaxPageSize = 100;
+    private const string EmployeeEntityName = nameof(Employee);
 
     public async Task<Result<PagedResult<EmployeeResponse>>> GetAllAsync(
         EmployeeQueryParameters query,
@@ -90,6 +94,26 @@ public sealed class EmployeeService(
         return Result.Success(EmployeeResponse.FromEntity(employee));
     }
 
+    public async Task<Result<IReadOnlyList<AuditLogResponse>>> GetAuditLogsAsync(
+        Guid employeeId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!currentUser.IsHr)
+        {
+            return Result.Failure<IReadOnlyList<AuditLogResponse>>(AuthErrors.Forbidden);
+        }
+
+        var employee = await employeeRepository.GetByIdAsync(employeeId, cancellationToken);
+        if (employee is null)
+        {
+            return Result.Failure<IReadOnlyList<AuditLogResponse>>(EmployeeErrors.NotFound(employeeId));
+        }
+
+        var logs = await auditLogRepository.GetByEntityAsync(EmployeeEntityName, employeeId, cancellationToken);
+        IReadOnlyList<AuditLogResponse> mapped = logs.Select(AuditLogResponse.FromEntity).ToList();
+        return Result.Success(mapped);
+    }
+
     public async Task<Result<EmployeeResponse>> CreateAsync(
         CreateEmployeeRequest request,
         CancellationToken cancellationToken = default)
@@ -111,6 +135,7 @@ public sealed class EmployeeService(
             return Result.Failure<EmployeeResponse>(EmployeeErrors.EmailNotUnique(request.Email.Trim()));
         }
 
+        DateTime now = dateTimeProvider.UtcNow;
         var employee = Employee.Create(
             request.FullName,
             request.Email,
@@ -122,9 +147,19 @@ public sealed class EmployeeService(
             request.TransportAllowance,
             request.HousingAllowance,
             request.OtherDeductions,
-            dateTimeProvider.UtcNow);
+            now);
 
         await employeeRepository.AddAsync(employee, cancellationToken);
+        await auditLogRepository.AddAsync(
+            AuditLog.Create(
+                EmployeeEntityName,
+                employee.Id,
+                "Created",
+                ActorEmail(),
+                $"Created employee '{employee.FullName}' ({employee.JobTitle}, {employee.Department}) with base salary {employee.BaseMonthlySalary:F2}.",
+                now),
+            cancellationToken);
+
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Success(EmployeeResponse.FromEntity(employee));
@@ -158,6 +193,9 @@ public sealed class EmployeeService(
             return Result.Failure<EmployeeResponse>(EmployeeErrors.EmailNotUnique(request.Email.Trim()));
         }
 
+        string diffSummary = BuildUpdateSummary(employee, request);
+        DateTime now = dateTimeProvider.UtcNow;
+
         employee.Update(
             request.FullName,
             request.Email,
@@ -169,9 +207,19 @@ public sealed class EmployeeService(
             request.TransportAllowance,
             request.HousingAllowance,
             request.OtherDeductions,
-            dateTimeProvider.UtcNow);
+            now);
 
         employeeRepository.Update(employee);
+        await auditLogRepository.AddAsync(
+            AuditLog.Create(
+                EmployeeEntityName,
+                employee.Id,
+                "Updated",
+                ActorEmail(),
+                diffSummary,
+                now),
+            cancellationToken);
+
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Success(EmployeeResponse.FromEntity(employee));
@@ -191,9 +239,48 @@ public sealed class EmployeeService(
         }
 
         employeeRepository.Remove(employee);
+        await auditLogRepository.AddAsync(
+            AuditLog.Create(
+                EmployeeEntityName,
+                employee.Id,
+                "Deleted",
+                ActorEmail(),
+                $"Deleted employee '{employee.FullName}' ({employee.Email}).",
+                dateTimeProvider.UtcNow),
+            cancellationToken);
+
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Success();
+    }
+
+    private string ActorEmail() => currentUser.Email ?? "system";
+
+    private static string BuildUpdateSummary(Employee existing, UpdateEmployeeRequest updated)
+    {
+        var changes = new List<string>();
+        if (!string.Equals(existing.FullName, updated.FullName.Trim(), StringComparison.Ordinal))
+            changes.Add($"Name: '{existing.FullName}' -> '{updated.FullName.Trim()}'");
+        if (!string.Equals(existing.Email, updated.Email.Trim().ToLowerInvariant(), StringComparison.Ordinal))
+            changes.Add($"Email: '{existing.Email}' -> '{updated.Email.Trim().ToLowerInvariant()}'");
+        if (!string.Equals(existing.JobTitle, updated.JobTitle.Trim(), StringComparison.Ordinal))
+            changes.Add($"Job Title: '{existing.JobTitle}' -> '{updated.JobTitle.Trim()}'");
+        if (!string.Equals(existing.Department, updated.Department.Trim(), StringComparison.Ordinal))
+            changes.Add($"Department: '{existing.Department}' -> '{updated.Department.Trim()}'");
+        if (existing.Status != updated.Status)
+            changes.Add($"Status: {existing.Status} -> {updated.Status}");
+        if (existing.BaseMonthlySalary != updated.BaseMonthlySalary)
+            changes.Add($"Base Salary: {existing.BaseMonthlySalary:F2} -> {updated.BaseMonthlySalary:F2}");
+        if (existing.TransportAllowance != updated.TransportAllowance)
+            changes.Add($"Transport Allowance: {existing.TransportAllowance:F2} -> {updated.TransportAllowance:F2}");
+        if (existing.HousingAllowance != updated.HousingAllowance)
+            changes.Add($"Housing Allowance: {existing.HousingAllowance:F2} -> {updated.HousingAllowance:F2}");
+        if (existing.OtherDeductions != updated.OtherDeductions)
+            changes.Add($"Other Deductions: {existing.OtherDeductions:F2} -> {updated.OtherDeductions:F2}");
+        if (existing.HireDate != updated.HireDate)
+            changes.Add($"Hire Date: {existing.HireDate:yyyy-MM-dd} -> {updated.HireDate:yyyy-MM-dd}");
+
+        return changes.Count > 0 ? string.Join("; ", changes) : "Updated employee record (no field values changed).";
     }
 
     private static ValidationError ToValidationError(FluentValidation.Results.ValidationResult result) =>
