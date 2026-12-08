@@ -84,6 +84,16 @@ internal sealed class InMemoryEmployeeRepository : IEmployeeRepository, IUnitOfW
         return Task.FromResult(departments);
     }
 
+    public Task<Application.Employees.EmployeeSummaryResponse> GetSummaryAsync(CancellationToken cancellationToken = default)
+    {
+        int total = _employees.Count;
+        int active = _employees.Count(e => e.Status == EmployeeStatus.Active);
+        int departments = _employees.Select(e => e.Department).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        decimal payroll = Money.Round(_employees.Where(e => e.Status == EmployeeStatus.Active).Sum(e => e.BaseMonthlySalary));
+        decimal avg = active > 0 ? Money.Round(payroll / active) : 0m;
+        return Task.FromResult(new Application.Employees.EmployeeSummaryResponse(total, active, total - active, departments, payroll, avg));
+    }
+
     public Task AddAsync(Employee employee, CancellationToken cancellationToken = default)
     {
         _employees.Add(employee);

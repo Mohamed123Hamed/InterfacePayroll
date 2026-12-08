@@ -63,3 +63,11 @@ public sealed record EmployeeQueryParameters(
     string? Search = null,
     string? Department = null,
     EmployeeStatus? Status = null);
+
+public sealed record EmployeeSummaryResponse(
+    int TotalEmployees,
+    int ActiveEmployees,
+    int InactiveEmployees,
+    int DepartmentCount,
+    decimal TotalMonthlyBasePayroll,
+    decimal AverageBaseSalary);

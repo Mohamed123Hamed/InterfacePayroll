@@ -74,6 +74,32 @@ internal sealed class EmployeeRepository(ApplicationDbContext dbContext) : IEmpl
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<Application.Employees.EmployeeSummaryResponse> GetSummaryAsync(CancellationToken cancellationToken = default)
+    {
+        var employees = await dbContext.Employees
+            .AsNoTracking()
+            .Select(e => new { e.Status, e.Department, e.BaseMonthlySalary })
+            .ToListAsync(cancellationToken);
+
+        int total = employees.Count;
+        int active = employees.Count(e => e.Status == EmployeeStatus.Active);
+        int inactive = total - active;
+        int departments = employees.Select(e => e.Department).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        decimal totalActivePayroll = Domain.Payroll.Money.Round(
+            employees.Where(e => e.Status == EmployeeStatus.Active).Sum(e => e.BaseMonthlySalary));
+        decimal avgSalary = active > 0
+            ? Domain.Payroll.Money.Round(totalActivePayroll / active)
+            : 0m;
+
+        return new Application.Employees.EmployeeSummaryResponse(
+            total,
+            active,
+            inactive,
+            departments,
+            totalActivePayroll,
+            avgSalary);
+    }
+
     public async Task AddAsync(Employee employee, CancellationToken cancellationToken = default) =>
         await dbContext.Employees.AddAsync(employee, cancellationToken);
 

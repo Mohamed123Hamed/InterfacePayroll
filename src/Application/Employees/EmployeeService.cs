@@ -11,6 +11,7 @@ public interface IEmployeeService
 {
     Task<Result<PagedResult<EmployeeResponse>>> GetAllAsync(EmployeeQueryParameters query, CancellationToken cancellationToken = default);
     Task<Result<IReadOnlyList<string>>> GetDepartmentsAsync(CancellationToken cancellationToken = default);
+    Task<Result<EmployeeSummaryResponse>> GetSummaryAsync(CancellationToken cancellationToken = default);
     Task<Result<EmployeeResponse>> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<Result<EmployeeResponse>> CreateAsync(CreateEmployeeRequest request, CancellationToken cancellationToken = default);
     Task<Result<EmployeeResponse>> UpdateAsync(Guid id, UpdateEmployeeRequest request, CancellationToken cancellationToken = default);
@@ -60,6 +61,17 @@ public sealed class EmployeeService(
 
         var departments = await employeeRepository.GetDepartmentsAsync(cancellationToken);
         return Result.Success(departments);
+    }
+
+    public async Task<Result<EmployeeSummaryResponse>> GetSummaryAsync(CancellationToken cancellationToken = default)
+    {
+        if (!currentUser.IsHr)
+        {
+            return Result.Failure<EmployeeSummaryResponse>(AuthErrors.Forbidden);
+        }
+
+        var summary = await employeeRepository.GetSummaryAsync(cancellationToken);
+        return Result.Success(summary);
     }
 
     public async Task<Result<EmployeeResponse>> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)

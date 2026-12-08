@@ -15,6 +15,7 @@ public interface IEmployeeRepository
         EmployeeStatus? status,
         CancellationToken cancellationToken = default);
     Task<IReadOnlyList<string>> GetDepartmentsAsync(CancellationToken cancellationToken = default);
+    Task<Application.Employees.EmployeeSummaryResponse> GetSummaryAsync(CancellationToken cancellationToken = default);
     Task AddAsync(Employee employee, CancellationToken cancellationToken = default);
     void Update(Employee employee);
     void Remove(Employee employee);

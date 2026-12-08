@@ -34,6 +34,15 @@ public sealed class EmployeesController(
         return result.IsSuccess ? Ok(result.Value) : CustomResults.Problem(result, HttpContext);
     }
 
+    [HttpGet("summary")]
+    [Authorize(Roles = UserRoles.HR)]
+    [ProducesResponseType(typeof(EmployeeSummaryResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetSummary(CancellationToken cancellationToken)
+    {
+        var result = await employeeService.GetSummaryAsync(cancellationToken);
+        return result.IsSuccess ? Ok(result.Value) : CustomResults.Problem(result, HttpContext);
+    }
+
     [HttpGet("{id:guid}")]
     [ProducesResponseType(typeof(EmployeeResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
