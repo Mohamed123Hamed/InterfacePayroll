@@ -251,7 +251,9 @@ internal sealed class SystemSettingRepository(
 {
     public async Task<SystemSetting> GetOrCreateAsync(CancellationToken cancellationToken = default)
     {
-        var setting = await dbContext.SystemSettings.FirstOrDefaultAsync(cancellationToken);
+        var setting = await dbContext.SystemSettings
+            .OrderBy(s => s.CreatedAtUtc)
+            .FirstOrDefaultAsync(cancellationToken);
         if (setting is not null)
         {
             return setting;

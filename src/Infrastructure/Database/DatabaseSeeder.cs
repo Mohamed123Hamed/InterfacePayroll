@@ -54,15 +54,25 @@ public sealed class DatabaseSeeder(
             """,
             cancellationToken);
 
-        try
+        var connection = dbContext.Database.GetDbConnection();
+        if (connection.State != System.Data.ConnectionState.Open)
+        {
+            await connection.OpenAsync(cancellationToken);
+        }
+
+        bool hasCodeColumn = false;
+        await using (var cmd = connection.CreateCommand())
+        {
+            cmd.CommandText = """SELECT COUNT(*) FROM pragma_table_info('Employees') WHERE name = 'Code';""";
+            object? scalar = await cmd.ExecuteScalarAsync(cancellationToken);
+            hasCodeColumn = Convert.ToInt64(scalar) > 0;
+        }
+
+        if (!hasCodeColumn)
         {
             await dbContext.Database.ExecuteSqlRawAsync(
                 """ALTER TABLE "Employees" ADD COLUMN "Code" TEXT NOT NULL DEFAULT '';""",
                 cancellationToken);
-        }
-        catch
-        {
-            // Column already exists
         }
 
         DateTime now = dateTimeProvider.UtcNow;
@@ -202,7 +212,9 @@ public sealed class DatabaseSeeder(
 
         // Ensure SystemSettings exists and NextNumber is ahead of seeded employee count
         int totalEmployees = await dbContext.Employees.CountAsync(cancellationToken);
-        var setting = await dbContext.SystemSettings.FirstOrDefaultAsync(cancellationToken);
+        var setting = await dbContext.SystemSettings
+            .OrderBy(s => s.CreatedAtUtc)
+            .FirstOrDefaultAsync(cancellationToken);
         if (setting is null)
         {
             await dbContext.SystemSettings.AddAsync(
