@@ -21,7 +21,6 @@ public sealed class EmployeesController(IServiceProvider serviceProvider) : Base
 {
     [HttpGet]
     [Authorize(Roles = UserRoles.HR)]
-    [ProducesResponseType(typeof(PagedResult<EmployeeResponse>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAll([FromQuery] EmployeeQueryParameters query, CancellationToken cancellationToken)
     {
         var result = await GetQueryHandler<GetEmployeesQuery, PagedResult<EmployeeResponse>>()
@@ -43,7 +42,6 @@ public sealed class EmployeesController(IServiceProvider serviceProvider) : Base
 
     [HttpGet("departments")]
     [Authorize(Roles = UserRoles.HR)]
-    [ProducesResponseType(typeof(IReadOnlyList<string>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetDepartments(CancellationToken cancellationToken)
     {
         var result = await GetQueryHandler<GetDepartmentsQuery, IReadOnlyList<string>>()
@@ -54,7 +52,6 @@ public sealed class EmployeesController(IServiceProvider serviceProvider) : Base
 
     [HttpGet("summary")]
     [Authorize(Roles = UserRoles.HR)]
-    [ProducesResponseType(typeof(EmployeeSummaryResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetSummary(CancellationToken cancellationToken)
     {
         var result = await GetQueryHandler<GetEmployeeSummaryQuery, EmployeeSummaryResponse>()
@@ -64,9 +61,6 @@ public sealed class EmployeesController(IServiceProvider serviceProvider) : Base
     }
 
     [HttpGet("{id:guid}")]
-    [ProducesResponseType(typeof(EmployeeResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken)
     {
         var result = await GetQueryHandler<GetEmployeeByIdQuery, EmployeeResponse>()
@@ -77,8 +71,6 @@ public sealed class EmployeesController(IServiceProvider serviceProvider) : Base
 
     [HttpGet("{id:guid}/audit-logs")]
     [Authorize(Roles = UserRoles.HR)]
-    [ProducesResponseType(typeof(IReadOnlyList<AuditLogResponse>), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetAuditLogs(Guid id, CancellationToken cancellationToken)
     {
         var result = await GetQueryHandler<GetEmployeeAuditLogsQuery, IReadOnlyList<AuditLogResponse>>()
@@ -89,9 +81,6 @@ public sealed class EmployeesController(IServiceProvider serviceProvider) : Base
 
     [HttpPost]
     [Authorize(Roles = UserRoles.HR)]
-    [ProducesResponseType(typeof(EmployeeResponse), StatusCodes.Status201Created)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Create([FromBody] CreateEmployeeRequest request, CancellationToken cancellationToken)
     {
         var command = new CreateEmployeeCommand(
@@ -117,10 +106,6 @@ public sealed class EmployeesController(IServiceProvider serviceProvider) : Base
 
     [HttpPut("{id:guid}")]
     [Authorize(Roles = UserRoles.HR)]
-    [ProducesResponseType(typeof(EmployeeResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateEmployeeRequest request, CancellationToken cancellationToken)
     {
         var command = new UpdateEmployeeCommand(
@@ -145,8 +130,6 @@ public sealed class EmployeesController(IServiceProvider serviceProvider) : Base
 
     [HttpDelete("{id:guid}")]
     [Authorize(Roles = UserRoles.HR)]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
         var result = await GetCommandHandler<DeleteEmployeeCommand>()
@@ -156,11 +139,6 @@ public sealed class EmployeesController(IServiceProvider serviceProvider) : Base
     }
 
     [HttpGet("{id:guid}/payslip")]
-    [ProducesResponseType(typeof(Payslip), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> GetPayslip(
         Guid id,
         [FromQuery] string month,

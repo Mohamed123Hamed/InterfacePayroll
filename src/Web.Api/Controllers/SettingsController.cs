@@ -11,7 +11,6 @@ namespace Web.Api.Controllers;
 public sealed class SettingsController(IServiceProvider serviceProvider) : BaseController(serviceProvider)
 {
     [HttpGet]
-    [ProducesResponseType(typeof(SystemSettingResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(CancellationToken cancellationToken)
     {
         var result = await GetQueryHandler<GetSystemSettingsQuery, SystemSettingResponse>()
@@ -22,8 +21,6 @@ public sealed class SettingsController(IServiceProvider serviceProvider) : BaseC
 
     [HttpPut]
     [Authorize(Roles = UserRoles.HR)]
-    [ProducesResponseType(typeof(SystemSettingResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Update([FromBody] UpdateSystemSettingsRequest request, CancellationToken cancellationToken)
     {
         var result = await GetCommandHandler<UpdateSystemSettingsCommand, SystemSettingResponse>()

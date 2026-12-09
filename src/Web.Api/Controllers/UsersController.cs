@@ -12,7 +12,6 @@ namespace Web.Api.Controllers;
 public sealed class UsersController(IServiceProvider serviceProvider) : BaseController(serviceProvider)
 {
     [HttpGet]
-    [ProducesResponseType(typeof(PagedResult<UserResponse>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAll(
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 10,
@@ -27,8 +26,6 @@ public sealed class UsersController(IServiceProvider serviceProvider) : BaseCont
     }
 
     [HttpGet("{id:guid}")]
-    [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken)
     {
         var result = await GetQueryHandler<GetUserByIdQuery, UserResponse>()
@@ -38,9 +35,6 @@ public sealed class UsersController(IServiceProvider serviceProvider) : BaseCont
     }
 
     [HttpPost]
-    [ProducesResponseType(typeof(UserResponse), StatusCodes.Status201Created)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Create([FromBody] CreateUserRequest request, CancellationToken cancellationToken)
     {
         var result = await GetCommandHandler<CreateUserCommand, UserResponse>()
@@ -52,10 +46,6 @@ public sealed class UsersController(IServiceProvider serviceProvider) : BaseCont
     }
 
     [HttpPut("{id:guid}")]
-    [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateUserRequest request, CancellationToken cancellationToken)
     {
         var result = await GetCommandHandler<UpdateUserCommand, UserResponse>()
@@ -67,8 +57,6 @@ public sealed class UsersController(IServiceProvider serviceProvider) : BaseCont
     }
 
     [HttpPatch("{id:guid}/role")]
-    [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> AssignRole(Guid id, [FromBody] AssignUserRoleRequest request, CancellationToken cancellationToken)
     {
         var result = await GetCommandHandler<AssignUserRoleCommand, UserResponse>()
@@ -78,9 +66,6 @@ public sealed class UsersController(IServiceProvider serviceProvider) : BaseCont
     }
 
     [HttpDelete("{id:guid}")]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
         var result = await GetCommandHandler<DeleteUserCommand>()
