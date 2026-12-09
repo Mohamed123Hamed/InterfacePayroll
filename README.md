@@ -11,7 +11,7 @@ Backend Web API for the **Interface 2026 Full-Stack Code Assessment**.
 - **Validation & Errors:** **FluentValidation** (automatic decorator pipeline) + **RFC 7807 Problem Details** + global `IExceptionHandler`
 - **Authentication & Authorization:** **JWT Bearer** with server-side RBAC (`HR` and `Employee` roles)
 - **Observability & Docs:** **Serilog** structured logging, **Swagger / OpenAPI**, and `/health` endpoint
-- **Testing:** **xUnit** — 32 isolated unit & architecture boundary tests + 6 API integration tests (`WebApplicationFactory`)
+- **Testing:** **xUnit** — 32 isolated unit & architecture boundary tests + 10 API integration tests (`WebApplicationFactory`)
 
 ---
 
@@ -24,7 +24,7 @@ dotnet run --project src/Web.Api
 - **Swagger UI:** `http://localhost:5000/swagger`
 - **Health Check:** `http://localhost:5000/health`
 
-### 2. Run All Tests (38 tests)
+### 2. Run All Tests (42 tests)
 ```bash
 dotnet test
 ```
