@@ -29,6 +29,8 @@ public static class DependencyInjection
         services.Decorate(typeof(ICommandHandler<>), typeof(LoggingDecorator.CommandBaseHandler<>));
 
         services.AddValidatorsFromAssembly(typeof(DependencyInjection).Assembly, includeInternalTypes: true);
+        services.AddSingleton<ITaxCalculationStrategy, ProgressiveTaxStrategy>();
+        services.AddSingleton<ISocialInsuranceCalculator, CappedSocialInsuranceCalculator>();
         services.AddScoped<IPayrollCalculator, PayrollCalculator>();
 
         return services;

@@ -17,6 +17,9 @@ internal abstract class GenericRepository<TEntity>(ApplicationDbContext dbContex
     public virtual async Task<TEntity?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         await DbSet.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
 
+    public virtual async Task<TEntity?> GetByIdReadOnlyAsync(Guid id, CancellationToken cancellationToken = default) =>
+        await DbSet.AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
+
     public virtual async Task<IReadOnlyList<TEntity>> GetAllAsync(CancellationToken cancellationToken = default) =>
         await DbSet.AsNoTracking().ToListAsync(cancellationToken);
 
@@ -131,17 +134,20 @@ internal sealed class EmployeeRepository(ApplicationDbContext dbContext)
 
     public async Task<Application.Employees.EmployeeSummaryResponse> GetSummaryAsync(CancellationToken cancellationToken = default)
     {
-        var employees = await DbSet
-            .AsNoTracking()
-            .Select(e => new { e.Status, e.Department, e.BaseMonthlySalary })
-            .ToListAsync(cancellationToken);
+        IQueryable<Employee> query = DbSet.AsNoTracking();
 
-        int total = employees.Count;
-        int active = employees.Count(e => e.Status == EmployeeStatus.Active);
+        int total = await query.CountAsync(cancellationToken);
+        int active = await query.CountAsync(e => e.Status == EmployeeStatus.Active, cancellationToken);
         int inactive = total - active;
-        int departments = employees.Select(e => e.Department).Distinct(StringComparer.OrdinalIgnoreCase).Count();
-        decimal totalActivePayroll = Domain.Payroll.Money.Round(
-            employees.Where(e => e.Status == EmployeeStatus.Active).Sum(e => e.BaseMonthlySalary));
+        int departments = await query.Select(e => e.Department).Distinct().CountAsync(cancellationToken);
+
+        double rawActiveSum = active > 0
+            ? await query
+                .Where(e => e.Status == EmployeeStatus.Active)
+                .SumAsync(e => (double)e.BaseMonthlySalary, cancellationToken)
+            : 0d;
+
+        decimal totalActivePayroll = Domain.Payroll.Money.Round((decimal)rawActiveSum);
         decimal avgSalary = active > 0
             ? Domain.Payroll.Money.Round(totalActivePayroll / active)
             : 0m;
@@ -223,17 +229,15 @@ internal sealed class RoleRepository(ApplicationDbContext dbContext)
     }
 }
 
-internal sealed class AuditLogRepository(ApplicationDbContext dbContext) : IAuditLogRepository
+internal sealed class AuditLogRepository(ApplicationDbContext dbContext)
+    : GenericRepository<AuditLog>(dbContext), IAuditLogRepository
 {
-    public async Task AddAsync(AuditLog log, CancellationToken cancellationToken = default) =>
-        await dbContext.AuditLogs.AddAsync(log, cancellationToken);
-
     public async Task<IReadOnlyList<AuditLog>> GetByEntityAsync(
         string entityName,
         Guid entityId,
         CancellationToken cancellationToken = default)
     {
-        return await dbContext.AuditLogs
+        return await DbSet
             .AsNoTracking()
             .Where(a => a.EntityName == entityName && a.EntityId == entityId)
             .OrderByDescending(a => a.CreatedAtUtc)

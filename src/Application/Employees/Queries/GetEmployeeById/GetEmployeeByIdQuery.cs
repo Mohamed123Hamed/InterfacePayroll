@@ -22,7 +22,7 @@ public sealed class GetEmployeeByIdQueryHandler(
             return Result.Failure<EmployeeResponse>(AuthErrors.Forbidden);
         }
 
-        var employee = await employeeRepository.GetByIdAsync(query.Id, cancellationToken);
+        var employee = await employeeRepository.GetByIdReadOnlyAsync(query.Id, cancellationToken);
         if (employee is null)
         {
             return Result.Failure<EmployeeResponse>(EmployeeErrors.NotFound(query.Id));

@@ -23,11 +23,23 @@ internal sealed class InMemoryAuditLogRepository : IAuditLogRepository
 {
     public List<AuditLog> Logs { get; } = [];
 
+    public Task<AuditLog?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Logs.FirstOrDefault(l => l.Id == id));
+
+    public Task<AuditLog?> GetByIdReadOnlyAsync(Guid id, CancellationToken cancellationToken = default) =>
+        GetByIdAsync(id, cancellationToken);
+
+    public Task<IReadOnlyList<AuditLog>> GetAllAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<AuditLog>>(Logs.ToList());
+
     public Task AddAsync(AuditLog log, CancellationToken cancellationToken = default)
     {
         Logs.Add(log);
         return Task.CompletedTask;
     }
+
+    public void Update(AuditLog entity) { }
+    public void Remove(AuditLog entity) => Logs.Remove(entity);
 
     public Task<IReadOnlyList<AuditLog>> GetByEntityAsync(
         string entityName,
@@ -68,6 +80,9 @@ internal sealed class InMemoryEmployeeRepository : IEmployeeRepository, IUnitOfW
 
     public Task<Employee?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         Task.FromResult(_employees.FirstOrDefault(e => e.Id == id));
+
+    public Task<Employee?> GetByIdReadOnlyAsync(Guid id, CancellationToken cancellationToken = default) =>
+        GetByIdAsync(id, cancellationToken);
 
     public Task<IReadOnlyList<Employee>> GetAllAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<Employee>>(_employees.ToList());

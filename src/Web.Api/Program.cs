@@ -18,6 +18,7 @@ builder.Services
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 builder.Services.AddHealthChecks();
+builder.Services.AddResponseCompression(options => options.EnableForHttps = true);
 
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
@@ -77,6 +78,7 @@ builder.Services.AddSwaggerGen(options =>
 var app = builder.Build();
 
 app.UseExceptionHandler();
+app.UseResponseCompression();
 app.UseSerilogRequestLogging();
 
 app.UseSwagger();

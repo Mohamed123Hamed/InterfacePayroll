@@ -8,8 +8,15 @@ public interface IPayrollCalculator
     Result<Payslip> Calculate(Employee employee, string month, PayrollConfiguration configuration);
 }
 
-public sealed class PayrollCalculator : IPayrollCalculator
+public sealed class PayrollCalculator(
+    ITaxCalculationStrategy taxStrategy,
+    ISocialInsuranceCalculator socialInsuranceCalculator) : IPayrollCalculator
 {
+    public PayrollCalculator()
+        : this(new ProgressiveTaxStrategy(), new CappedSocialInsuranceCalculator())
+    {
+    }
+
     public Result<Payslip> Calculate(Employee employee, string month, PayrollConfiguration configuration)
     {
         if (employee.Status != EmployeeStatus.Active)
@@ -34,8 +41,12 @@ public sealed class PayrollCalculator : IPayrollCalculator
         decimal totalAllowances = Money.Round(transportAllowance + housingAllowance);
         decimal grossSalary = Money.Round(baseSalary + totalAllowances);
 
-        var (taxBreakdown, incomeTax) = CalculateProgressiveTax(grossSalary, configuration.TaxBrackets);
-        decimal socialInsurance = CalculateSocialInsurance(baseSalary, configuration.SocialInsuranceRate, configuration.SocialInsuranceCap);
+        var (taxBreakdown, incomeTax) = taxStrategy.Calculate(grossSalary, configuration.TaxBrackets);
+        decimal socialInsurance = socialInsuranceCalculator.Calculate(
+            baseSalary,
+            configuration.SocialInsuranceRate,
+            configuration.SocialInsuranceCap);
+
         decimal otherDeductions = Money.Round(employee.OtherDeductions);
         decimal totalDeductions = Money.Round(incomeTax + socialInsurance + otherDeductions);
 
@@ -70,55 +81,6 @@ public sealed class PayrollCalculator : IPayrollCalculator
         return Result.Success(payslip);
     }
 
-    private static (IReadOnlyList<TaxBracketBreakdown> Breakdown, decimal TotalTax) CalculateProgressiveTax(
-        decimal taxableGross,
-        IReadOnlyList<TaxBracket> brackets)
-    {
-        var orderedBrackets = brackets.OrderBy(b => b.MinAmount).ToList();
-        var breakdown = new List<TaxBracketBreakdown>(orderedBrackets.Count);
-        decimal totalTax = 0m;
-
-        foreach (var bracket in orderedBrackets)
-        {
-            if (taxableGross <= bracket.MinAmount)
-            {
-                break;
-            }
-
-            decimal upperBound = bracket.MaxAmount ?? taxableGross;
-            decimal sliceTop = Math.Min(taxableGross, upperBound);
-            decimal taxableInBracket = Money.Round(Math.Max(0m, sliceTop - bracket.MinAmount));
-
-            if (taxableInBracket <= 0m)
-            {
-                continue;
-            }
-
-            decimal bracketTax = Money.Round(taxableInBracket * bracket.Rate);
-            totalTax = Money.Round(totalTax + bracketTax);
-
-            breakdown.Add(new TaxBracketBreakdown(
-                MinAmount: bracket.MinAmount,
-                MaxAmount: bracket.MaxAmount,
-                Rate: bracket.Rate,
-                TaxableAmount: taxableInBracket,
-                TaxAmount: bracketTax));
-        }
-
-        return (breakdown, totalTax);
-    }
-
-    private static decimal CalculateSocialInsurance(decimal baseSalary, decimal rate, decimal? cap)
-    {
-        decimal raw = Money.Round(baseSalary * rate);
-        if (cap.HasValue && raw > cap.Value)
-        {
-            return Money.Round(cap.Value);
-        }
-
-        return raw;
-    }
-
     private static Result ValidateConfiguration(PayrollConfiguration configuration)
     {
         if (configuration.TaxBrackets is null || configuration.TaxBrackets.Count == 0)
@@ -136,8 +98,7 @@ public sealed class PayrollCalculator : IPayrollCalculator
             return Result.Failure(PayrollErrors.InvalidConfiguration("Social insurance cap cannot be negative."));
         }
 
-        var ordered = configuration.TaxBrackets.OrderBy(b => b.MinAmount).ToList();
-        foreach (var bracket in ordered)
+        foreach (var bracket in configuration.TaxBrackets)
         {
             if (bracket.MinAmount < 0m)
             {

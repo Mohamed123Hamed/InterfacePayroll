@@ -23,7 +23,7 @@ public sealed class GetPayslipQueryHandler(
             return Result.Failure<Payslip>(AuthErrors.Forbidden);
         }
 
-        var employee = await employeeRepository.GetByIdAsync(query.EmployeeId, cancellationToken);
+        var employee = await employeeRepository.GetByIdReadOnlyAsync(query.EmployeeId, cancellationToken);
         if (employee is null)
         {
             return Result.Failure<Payslip>(EmployeeErrors.NotFound(query.EmployeeId));

@@ -11,7 +11,7 @@ Backend Web API for the **Interface 2026 Full-Stack Code Assessment**.
 - **Validation & Errors:** **FluentValidation** (automatic decorator pipeline) + **RFC 7807 Problem Details** + global `IExceptionHandler`
 - **Authentication & Authorization:** **JWT Bearer** with server-side RBAC (`HR` and `Employee` roles)
 - **Observability & Docs:** **Serilog** structured logging, **Swagger / OpenAPI**, and `/health` endpoint
-- **Testing:** **xUnit** — 27 isolated unit tests + 6 API integration tests (`WebApplicationFactory`)
+- **Testing:** **xUnit** — 32 isolated unit & architecture boundary tests + 6 API integration tests (`WebApplicationFactory`)
 
 ---
 
@@ -24,7 +24,7 @@ dotnet run --project src/Web.Api
 - **Swagger UI:** `http://localhost:5000/swagger`
 - **Health Check:** `http://localhost:5000/health`
 
-### 2. Run All Tests (33 tests)
+### 2. Run All Tests (38 tests)
 ```bash
 dotnet test
 ```
@@ -34,8 +34,8 @@ See [`.env.example`](./.env.example) for environment variable overrides (JWT sec
 
 ---
 
-## Seeded Demo Accounts
-On startup, `DatabaseSeeder` creates 6 sample employees (including an `Inactive` employee and an employee with `0` allowances) and 2 login accounts:
+## Seeded Demo Accounts & Data
+On startup, `DatabaseSeeder` idempotently seeds **24 employees** (`EMP-0001`–`EMP-0024`) across 6 departments (covering all tax brackets, active/inactive states, and zero allowances), **4 roles**, **6 system users**, **System Settings**, and **Audit Logs**:
 
 | Role | Email | Password | Permissions |
 |---|---|---|---|
