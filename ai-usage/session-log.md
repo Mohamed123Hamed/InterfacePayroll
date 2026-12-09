@@ -7,7 +7,7 @@
 > Requested scaffolding the project with:
 > - Backend: **.NET 10** Clean Architecture (`SharedKernel`, `Domain`, `Application`, `Infrastructure`, `Web.Api`).
 > - Frontend: **Angular 20** + **Bootstrap 5** + custom **SCSS**.
-> - Complete implementation of Employee CRUD, progressive Payroll Calculation, RFC 7807 error handling, JWT RBAC, Unit & Integration Tests, Docker, CI, and documentation.
+> - Complete implementation of Employee CRUD, progressive Payroll Calculation, RFC 7807 error handling, JWT RBAC, Unit & Integration Tests, CI, and documentation.
 
 ## Prompt 3 — UI Redesign, CQRS, Audit Trail, RBAC & Settings
 > Iterated on architecture and UX to match enterprise conventions:
@@ -19,7 +19,7 @@
 > Performed a full quality & performance pass:
 > - Extracted OCP Strategy Pattern (`ITaxCalculationStrategy`, `ISocialInsuranceCalculator`), SQL-side summary aggregations, `AsNoTracking` read queries, response compression, and security headers middleware.
 > - Converted Angular 20 routes to lazy-loaded standalone components, enabled `ChangeDetectionStrategy.OnPush`, replaced `@ViewChild` with signal `viewChild()`, extracted reusable `PaginationComponent` & `ConfirmDialogComponent`, and removed Sass `@import`.
-> - Expanded automated test coverage to **42 tests** (32 Unit/Architecture + 10 API Integration tests).
+> - Expanded automated test coverage to **44 tests** (32 Unit/Architecture + 12 API Integration tests), refactored `Program.cs` into clean extension methods, split CQRS Commands/Validators/Handlers, and simplified all Controllers to single-line handler invocations.
 
 ## Tooling & Configuration
 - **Assistant:** Antigravity (Google DeepMind)

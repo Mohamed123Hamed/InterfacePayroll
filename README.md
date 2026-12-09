@@ -11,7 +11,7 @@ Backend Web API for the **Interface 2026 Full-Stack Code Assessment**.
 - **Validation & Errors:** **FluentValidation** (automatic decorator pipeline) + **RFC 7807 Problem Details** + global `IExceptionHandler`
 - **Authentication & Authorization:** **JWT Bearer** with server-side RBAC (`HR` and `Employee` roles)
 - **Observability & Docs:** **Serilog** structured logging, **Swagger / OpenAPI**, and `/health` endpoint
-- **Testing:** **xUnit** — 32 isolated unit & architecture boundary tests + 10 API integration tests (`WebApplicationFactory`)
+- **Testing:** **xUnit** — 32 isolated unit & architecture boundary tests + 12 API integration tests (`WebApplicationFactory`)
 
 ---
 
@@ -24,7 +24,7 @@ dotnet run --project src/Web.Api
 - **Swagger UI:** `http://localhost:5000/swagger`
 - **Health Check:** `http://localhost:5000/health`
 
-### 2. Run All Tests (42 tests)
+### 2. Run All Tests (44 tests)
 ```bash
 dotnet test
 ```
@@ -50,12 +50,12 @@ On startup, `DatabaseSeeder` idempotently seeds **24 employees** (`EMP-0001`–`
 ├── src/
 │   ├── SharedKernel/     # Result<T>, Error, ValidationError, Entity, PagedResult, IDateTimeProvider
 │   ├── Domain/           # Employee, User, Money, PayrollConfiguration, Payslip, PayrollCalculator
-│   ├── Application/      # Services, DTOs, FluentValidation validators, Repository & Auth interfaces
-│   ├── Infrastructure/   # EF Core SQLite DbContext, Repositories, Seeder, JWT, PBKDF2 Hasher, Options
-│   └── Web.Api/          # Thin Controllers, GlobalExceptionHandler, RFC 7807 CustomResults, Swagger
+│   ├── Application/      # CQRS Commands/Queries, Handlers, FluentValidation Validators, Decorators, DTOs, Interfaces
+│   ├── Infrastructure/   # EF Core SQLite DbContext, Generic/Specific Repositories, Seeder, JWT, PBKDF2 Hasher, Options
+│   └── Web.Api/          # Ultra-Thin Controllers, Composition Root (DI/Pipeline), GlobalExceptionHandler, RFC 7807 CustomResults, Swagger
 └── tests/
-    ├── UnitTests/        # 27 isolated unit tests (PayrollCalculator, Validators, Services & RBAC)
-    └── IntegrationTests/ # 6 API integration tests (WebApplicationFactory + in-memory SQLite)
+    ├── UnitTests/        # 32 isolated unit & Clean Architecture boundary tests (PayrollCalculator, Validators, Handlers & RBAC)
+    └── IntegrationTests/ # 12 API integration tests (WebApplicationFactory + in-memory SQLite)
 ```
 
 ### Key Architectural Decisions

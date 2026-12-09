@@ -12,5 +12,5 @@ Per Section 6 of the Interface Full-Stack Code Assessment, this folder documents
 - GitHub Actions CI and documentation
 
 ## Verification & Ownership
-- Every file was reviewed, built, and verified locally (`dotnet test` — **42/42 tests passing**; `ng build` — **0 errors / 0 warnings**).
+- Every file was reviewed, built, and verified locally (`dotnet test` — **44/44 tests passing**; `ng build` — **0 errors / 0 warnings**).
 - See [session-log.md](./session-log.md) for the prompt & session summary.
