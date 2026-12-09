@@ -5,6 +5,9 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Application.Auth;
 using Application.Employees;
+using Application.Roles;
+using Application.Settings;
+using Application.Users;
 using Domain.Employees;
 using Domain.Payroll;
 using Infrastructure.Database;
@@ -143,5 +146,104 @@ public sealed class ApiIntegrationTests(CustomWebApplicationFactory factory)
 
         var otherPayslipAttempt = await employeeClient.GetAsync($"/api/employees/{Guid.NewGuid()}/payslip?month=2026-03");
         Assert.Equal(HttpStatusCode.Forbidden, otherPayslipAttempt.StatusCode);
+    }
+
+    [Fact]
+    public async Task SummaryAndAuditLogsEndpoints_ReturnExpectedData()
+    {
+        var client = await CreateAuthenticatedClientAsync("hr@interface.com", "Hr@123456");
+
+        var summaryResponse = await client.GetAsync("/api/employees/summary");
+        Assert.Equal(HttpStatusCode.OK, summaryResponse.StatusCode);
+        var summary = await summaryResponse.Content.ReadFromJsonAsync<EmployeeSummaryResponse>(JsonOptions);
+        Assert.NotNull(summary);
+        Assert.True(summary.TotalEmployees >= 24);
+        Assert.True(summary.ActiveEmployees >= 20);
+        Assert.True(summary.TotalMonthlyBasePayroll > 0m);
+
+        var auditResponse = await client.GetAsync($"/api/employees/{DatabaseSeeder.DemoEmployeeId}/audit-logs");
+        Assert.Equal(HttpStatusCode.OK, auditResponse.StatusCode);
+        var logs = await auditResponse.Content.ReadFromJsonAsync<List<AuditLogResponse>>(JsonOptions);
+        Assert.NotNull(logs);
+        Assert.NotEmpty(logs);
+    }
+
+    [Fact]
+    public async Task SystemSettings_CanToggleAutoAndManualCodeModes()
+    {
+        var client = await CreateAuthenticatedClientAsync("hr@interface.com", "Hr@123456");
+
+        var getResponse = await client.GetAsync("/api/settings");
+        Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
+        var initial = await getResponse.Content.ReadFromJsonAsync<SystemSettingResponse>(JsonOptions);
+        Assert.NotNull(initial);
+        Assert.True(initial.AutoGenerateEmployeeCode);
+
+        var updatePayload = new UpdateSystemSettingsRequest(
+            "Interface Corp",
+            false,
+            "INT-",
+            100,
+            4,
+            "USD");
+        var putResponse = await client.PutAsJsonAsync("/api/settings", updatePayload);
+        Assert.Equal(HttpStatusCode.OK, putResponse.StatusCode);
+        var updated = await putResponse.Content.ReadFromJsonAsync<SystemSettingResponse>(JsonOptions);
+        Assert.NotNull(updated);
+        Assert.False(updated.AutoGenerateEmployeeCode);
+        Assert.Equal("INT-0100", updated.NextEmployeeCodePreview);
+
+        // Restore auto mode so subsequent tests remain independent
+        await client.PutAsJsonAsync("/api/settings", new UpdateSystemSettingsRequest(
+            initial.CompanyName, true, initial.EmployeeCodePrefix, initial.EmployeeCodeNextNumber, initial.EmployeeCodePadding, initial.DefaultCurrency));
+    }
+
+    [Fact]
+    public async Task UsersAndRolesEndpoints_SupportCrudRoleAssignmentAndSystemRoleProtection()
+    {
+        var client = await CreateAuthenticatedClientAsync("hr@interface.com", "Hr@123456");
+
+        var roles = await client.GetFromJsonAsync<List<RoleResponse>>("/api/roles", JsonOptions);
+        Assert.NotNull(roles);
+        var hrRole = roles.First(r => r.Name == "HR");
+
+        // Built-in HR role must be protected from deletion
+        var deleteHrAttempt = await client.DeleteAsync($"/api/roles/{hrRole.Id}");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, deleteHrAttempt.StatusCode);
+
+        // Create and delete a custom role
+        var createdRoleResp = await client.PostAsJsonAsync("/api/roles", new SaveRoleRequest(
+            "Auditor", "Read-only audit access", ["employees.read", "audit.read"]));
+        Assert.Equal(HttpStatusCode.Created, createdRoleResp.StatusCode);
+        var createdRole = await createdRoleResp.Content.ReadFromJsonAsync<RoleResponse>(JsonOptions);
+        Assert.NotNull(createdRole);
+
+        // Create user, assign role, then delete user
+        var createdUserResp = await client.PostAsJsonAsync("/api/users", new CreateUserRequest(
+            "Audit User", "auditor.test@interface.com", "Pass@1234", "Employee"));
+        Assert.Equal(HttpStatusCode.Created, createdUserResp.StatusCode);
+        var createdUser = await createdUserResp.Content.ReadFromJsonAsync<UserResponse>(JsonOptions);
+        Assert.NotNull(createdUser);
+
+        var assignResp = await client.PatchAsJsonAsync($"/api/users/{createdUser.Id}/role", new AssignUserRoleRequest("Auditor"));
+        Assert.Equal(HttpStatusCode.OK, assignResp.StatusCode);
+        var assignedUser = await assignResp.Content.ReadFromJsonAsync<UserResponse>(JsonOptions);
+        Assert.Equal("Auditor", assignedUser?.Role);
+
+        var deleteUserResp = await client.DeleteAsync($"/api/users/{createdUser.Id}");
+        Assert.Equal(HttpStatusCode.NoContent, deleteUserResp.StatusCode);
+
+        var deleteRoleResp = await client.DeleteAsync($"/api/roles/{createdRole.Id}");
+        Assert.Equal(HttpStatusCode.NoContent, deleteRoleResp.StatusCode);
+    }
+
+    [Fact]
+    public async Task SecurityHeaders_ArePresentOnResponses()
+    {
+        var client = factory.CreateClient();
+        var response = await client.GetAsync("/health");
+
+        Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").First());
+        Assert.Equal("DENY", response.Headers.GetValues("X-Frame-Options").First());
     }
 }

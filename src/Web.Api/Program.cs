@@ -5,6 +5,7 @@ using Infrastructure.Database;
 using Microsoft.OpenApi.Models;
 using Serilog;
 using Web.Api.Infrastructure;
+using Web.Api.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -78,6 +79,7 @@ builder.Services.AddSwaggerGen(options =>
 var app = builder.Build();
 
 app.UseExceptionHandler();
+app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseResponseCompression();
 app.UseSerilogRequestLogging();
 
