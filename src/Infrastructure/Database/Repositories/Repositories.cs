@@ -29,6 +29,24 @@ internal abstract class GenericRepository<TEntity>(ApplicationDbContext dbContex
     public virtual void Update(TEntity entity) => DbSet.Update(entity);
 
     public virtual void Remove(TEntity entity) => DbSet.Remove(entity);
+
+    protected static async Task<PagedResult<TEntity>> ToPagedResultAsync(
+        IQueryable<TEntity> query,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        int normalizedPage = page < 1 ? 1 : page;
+        int normalizedPageSize = pageSize < 1 ? 10 : Math.Min(pageSize, 100);
+
+        int totalCount = await query.CountAsync(cancellationToken);
+        var items = await query
+            .Skip((normalizedPage - 1) * normalizedPageSize)
+            .Take(normalizedPageSize)
+            .ToListAsync(cancellationToken);
+
+        return new PagedResult<TEntity>(items, normalizedPage, normalizedPageSize, totalCount);
+    }
 }
 
 internal sealed class EmployeeRepository(ApplicationDbContext dbContext)
@@ -112,14 +130,7 @@ internal sealed class EmployeeRepository(ApplicationDbContext dbContext)
             _ => desc ? query.OrderByDescending(e => e.FullName) : query.OrderBy(e => e.FullName)
         };
 
-        int totalCount = await query.CountAsync(cancellationToken);
-
-        var items = await query
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToListAsync(cancellationToken);
-
-        return new PagedResult<Employee>(items, page, pageSize, totalCount);
+        return await ToPagedResultAsync(query, page, pageSize, cancellationToken);
     }
 
     public async Task<IReadOnlyList<string>> GetDepartmentsAsync(CancellationToken cancellationToken = default)
@@ -201,14 +212,7 @@ internal sealed class UserRepository(ApplicationDbContext dbContext)
             query = query.Where(u => u.Role.ToLower() == r);
         }
 
-        int totalCount = await query.CountAsync(cancellationToken);
-        var items = await query
-            .OrderBy(u => u.FullName)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToListAsync(cancellationToken);
-
-        return new PagedResult<User>(items, page, pageSize, totalCount);
+        return await ToPagedResultAsync(query.OrderBy(u => u.FullName), page, pageSize, cancellationToken);
     }
 }
 
@@ -277,14 +281,7 @@ internal sealed class AuditLogRepository(ApplicationDbContext dbContext)
                 a.Details.ToLower().Contains(term));
         }
 
-        int totalCount = await query.CountAsync(cancellationToken);
-        var items = await query
-            .OrderByDescending(a => a.CreatedAtUtc)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToListAsync(cancellationToken);
-
-        return new PagedResult<AuditLog>(items, page, pageSize, totalCount);
+        return await ToPagedResultAsync(query.OrderByDescending(a => a.CreatedAtUtc), page, pageSize, cancellationToken);
     }
 }
 

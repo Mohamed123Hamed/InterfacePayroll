@@ -27,19 +27,15 @@ public sealed class GetAuditLogsQueryHandler(
             return Result.Failure<PagedResult<AuditLogResponse>>(AuthErrors.Forbidden);
         }
 
-        int page = query.Page < 1 ? 1 : query.Page;
-        int pageSize = query.PageSize < 1 ? 15 : Math.Min(query.PageSize, 100);
-
         var paged = await auditLogRepository.GetPagedAsync(
-            page,
-            pageSize,
+            query.Page,
+            query.PageSize,
             query.EntityName,
             query.Action,
             query.Search,
             cancellationToken);
 
-        var mapped = paged.Items.Select(AuditLogResponse.FromEntity).ToList();
-        return Result.Success(new PagedResult<AuditLogResponse>(mapped, paged.Page, paged.PageSize, paged.TotalCount));
+        return Result.Success(paged.Map(AuditLogResponse.FromEntity));
     }
 }
 

@@ -80,12 +80,8 @@ public sealed class GetUsersQueryHandler(
             return Result.Failure<PagedResult<UserResponse>>(AuthErrors.Forbidden);
         }
 
-        int page = query.Page < 1 ? 1 : query.Page;
-        int pageSize = query.PageSize < 1 ? 10 : Math.Min(query.PageSize, 100);
-
-        var paged = await userRepository.GetPagedAsync(page, pageSize, query.Search, query.Role, cancellationToken);
-        var mapped = paged.Items.Select(UserResponse.FromEntity).ToList();
-        return Result.Success(new PagedResult<UserResponse>(mapped, paged.Page, paged.PageSize, paged.TotalCount));
+        var paged = await userRepository.GetPagedAsync(query.Page, query.PageSize, query.Search, query.Role, cancellationToken);
+        return Result.Success(paged.Map(UserResponse.FromEntity));
     }
 }
 

@@ -22,8 +22,6 @@ public sealed class GetEmployeesQueryHandler(
     IEmployeeRepository employeeRepository,
     ICurrentUser currentUser) : IQueryHandler<GetEmployeesQuery, PagedResult<EmployeeResponse>>
 {
-    private const int MaxPageSize = 100;
-
     public async Task<Result<PagedResult<EmployeeResponse>>> Handle(
         GetEmployeesQuery query,
         CancellationToken cancellationToken = default)
@@ -33,12 +31,9 @@ public sealed class GetEmployeesQueryHandler(
             return Result.Failure<PagedResult<EmployeeResponse>>(AuthErrors.Forbidden);
         }
 
-        int page = query.Page < 1 ? 1 : query.Page;
-        int pageSize = query.PageSize < 1 ? 10 : Math.Min(query.PageSize, MaxPageSize);
-
         var paged = await employeeRepository.GetPagedAsync(
-            page,
-            pageSize,
+            query.Page,
+            query.PageSize,
             query.Search,
             query.Department,
             query.Status,
@@ -48,7 +43,6 @@ public sealed class GetEmployeesQueryHandler(
             query.SortDir,
             cancellationToken);
 
-        var mapped = paged.Items.Select(EmployeeResponse.FromEntity).ToList();
-        return Result.Success(new PagedResult<EmployeeResponse>(mapped, paged.Page, paged.PageSize, paged.TotalCount));
+        return Result.Success(paged.Map(EmployeeResponse.FromEntity));
     }
 }
