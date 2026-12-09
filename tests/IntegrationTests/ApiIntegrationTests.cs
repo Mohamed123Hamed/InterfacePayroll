@@ -246,4 +246,127 @@ public sealed class ApiIntegrationTests(CustomWebApplicationFactory factory)
         Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").First());
         Assert.Equal("DENY", response.Headers.GetValues("X-Frame-Options").First());
     }
+
+    [Fact]
+    public async Task EmployeeFullCrudLifecycle_CreateReadUpdateAuditFilterSortAndDelete_Succeeds()
+    {
+        var client = await CreateAuthenticatedClientAsync("hr@interface.com", "Hr@123456");
+
+        // 1. Create with explicit unique code
+        var createReq = new CreateEmployeeRequest(
+            "CRUD Lifecycle User",
+            "crud.lifecycle@interface.com",
+            "Systems Engineer",
+            "Engineering",
+            new DateOnly(2025, 4, 1),
+            15500m,
+            EmployeeStatus.Active,
+            600m,
+            1200m,
+            100m,
+            Code: "CRUD-100");
+
+        var createResp = await client.PostAsJsonAsync("/api/employees", createReq);
+        Assert.Equal(HttpStatusCode.Created, createResp.StatusCode);
+        var created = await createResp.Content.ReadFromJsonAsync<EmployeeResponse>(JsonOptions);
+        Assert.NotNull(created);
+        Assert.Equal("CRUD-100", created.Code);
+
+        // Duplicate code rejected with 409 Conflict
+        var dupCodeResp = await client.PostAsJsonAsync("/api/employees", createReq with { Email = "other.crud@interface.com" });
+        Assert.Equal(HttpStatusCode.Conflict, dupCodeResp.StatusCode);
+
+        // 2. Read by ID
+        var getResp = await client.GetAsync($"/api/employees/{created.Id}");
+        Assert.Equal(HttpStatusCode.OK, getResp.StatusCode);
+
+        // 3. Update salary, title, and status
+        var updateReq = new UpdateEmployeeRequest(
+            "CRUD Lifecycle Updated",
+            "crud.lifecycle@interface.com",
+            "Lead Systems Engineer",
+            "Engineering",
+            new DateOnly(2025, 4, 1),
+            19000m,
+            EmployeeStatus.Active,
+            800m,
+            1500m,
+            150m,
+            Code: "CRUD-100");
+
+        var updateResp = await client.PutAsJsonAsync($"/api/employees/{created.Id}", updateReq);
+        Assert.Equal(HttpStatusCode.OK, updateResp.StatusCode);
+        var updated = await updateResp.Content.ReadFromJsonAsync<EmployeeResponse>(JsonOptions);
+        Assert.NotNull(updated);
+        Assert.Equal(19000m, updated.BaseMonthlySalary);
+
+        // 4. Verify Audit Log captured both Created and Updated with exact diff
+        var auditLogs = await client.GetFromJsonAsync<List<AuditLogResponse>>($"/api/employees/{created.Id}/audit-logs", JsonOptions);
+        Assert.NotNull(auditLogs);
+        Assert.True(auditLogs.Count >= 2);
+        Assert.Contains(auditLogs, l => l.Action == "Updated" && l.Details.Contains("15500.00 -> 19000.00"));
+
+        // 5. Filter by salary range + sort descending
+        var filtered = await client.GetFromJsonAsync<PagedResult<EmployeeResponse>>(
+            "/api/employees?page=1&pageSize=10&minSalary=18500&maxSalary=19500&sortBy=baseMonthlySalary&sortDir=desc",
+            JsonOptions);
+        Assert.NotNull(filtered);
+        Assert.Contains(filtered.Items, e => e.Id == created.Id);
+
+        // 6. Delete and verify 404 NotFound afterwards
+        var deleteResp = await client.DeleteAsync($"/api/employees/{created.Id}");
+        Assert.Equal(HttpStatusCode.NoContent, deleteResp.StatusCode);
+
+        var afterDelete = await client.GetAsync($"/api/employees/{created.Id}");
+        Assert.Equal(HttpStatusCode.NotFound, afterDelete.StatusCode);
+
+        // Deleting non-existent returns 404
+        var deleteMissing = await client.DeleteAsync($"/api/employees/{Guid.NewGuid()}");
+        Assert.Equal(HttpStatusCode.NotFound, deleteMissing.StatusCode);
+    }
+
+    [Fact]
+    public async Task UserAndRoleFullCrudEdgeCases_DuplicateConflictsAndRoleRemoval_WorkCorrectly()
+    {
+        var client = await CreateAuthenticatedClientAsync("hr@interface.com", "Hr@123456");
+
+        // Role CRUD + duplicate conflict
+        var roleResp = await client.PostAsJsonAsync("/api/roles", new SaveRoleRequest(
+            "OpsSupervisor", "Operations supervisor", ["employees.read"]));
+        Assert.Equal(HttpStatusCode.Created, roleResp.StatusCode);
+        var role = await roleResp.Content.ReadFromJsonAsync<RoleResponse>(JsonOptions);
+        Assert.NotNull(role);
+
+        var dupRoleResp = await client.PostAsJsonAsync("/api/roles", new SaveRoleRequest(
+            "OpsSupervisor", "Duplicate", ["employees.read"]));
+        Assert.Equal(HttpStatusCode.Conflict, dupRoleResp.StatusCode);
+
+        var updateRoleResp = await client.PutAsJsonAsync($"/api/roles/{role.Id}", new SaveRoleRequest(
+            "OpsSupervisor", "Updated description", ["employees.read", "payroll.read"]));
+        Assert.Equal(HttpStatusCode.OK, updateRoleResp.StatusCode);
+
+        // User CRUD + duplicate conflict + update + remove role -> Unassigned
+        var userResp = await client.PostAsJsonAsync("/api/users", new CreateUserRequest(
+            "Ops User", "ops.crud@interface.com", "Secret@123", "OpsSupervisor"));
+        Assert.Equal(HttpStatusCode.Created, userResp.StatusCode);
+        var user = await userResp.Content.ReadFromJsonAsync<UserResponse>(JsonOptions);
+        Assert.NotNull(user);
+
+        var dupUserResp = await client.PostAsJsonAsync("/api/users", new CreateUserRequest(
+            "Dup User", "ops.crud@interface.com", "Secret@123", "Employee"));
+        Assert.Equal(HttpStatusCode.Conflict, dupUserResp.StatusCode);
+
+        var updateUserResp = await client.PutAsJsonAsync($"/api/users/{user.Id}", new UpdateUserRequest(
+            "Ops User Edited", "ops.crud@interface.com", "HR", "NewPass@123"));
+        Assert.Equal(HttpStatusCode.OK, updateUserResp.StatusCode);
+
+        var removeRoleResp = await client.PatchAsJsonAsync($"/api/users/{user.Id}/role", new AssignUserRoleRequest(null));
+        Assert.Equal(HttpStatusCode.OK, removeRoleResp.StatusCode);
+        var unassigned = await removeRoleResp.Content.ReadFromJsonAsync<UserResponse>(JsonOptions);
+        Assert.Equal("Unassigned", unassigned?.Role);
+
+        // Cleanup
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/users/{user.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/roles/{role.Id}")).StatusCode);
+    }
 }
