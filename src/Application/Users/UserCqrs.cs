@@ -145,6 +145,14 @@ public sealed class CreateUserCommandHandler(
 
 public sealed record DeleteUserCommand(Guid Id) : ICommand;
 
+public sealed class DeleteUserCommandValidator : AbstractValidator<DeleteUserCommand>
+{
+    public DeleteUserCommandValidator()
+    {
+        RuleFor(x => x.Id).NotEmpty().WithMessage("User ID is required.");
+    }
+}
+
 public sealed class DeleteUserCommandHandler(
     IUserRepository userRepository,
     IUnitOfWork unitOfWork,
@@ -237,6 +245,15 @@ public sealed class UpdateUserCommandHandler(
 }
 
 public sealed record AssignUserRoleCommand(Guid Id, string? Role) : ICommand<UserResponse>;
+
+public sealed class AssignUserRoleCommandValidator : AbstractValidator<AssignUserRoleCommand>
+{
+    public AssignUserRoleCommandValidator()
+    {
+        RuleFor(x => x.Id).NotEmpty().WithMessage("User ID is required.");
+        RuleFor(x => x.Role).MaximumLength(50).When(x => !string.IsNullOrWhiteSpace(x.Role));
+    }
+}
 
 public sealed class AssignUserRoleCommandHandler(
     IUserRepository userRepository,

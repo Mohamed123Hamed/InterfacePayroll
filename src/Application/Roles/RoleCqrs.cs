@@ -163,6 +163,14 @@ public sealed class GetRoleByIdQueryHandler(
 
 public sealed record DeleteRoleCommand(Guid Id) : ICommand;
 
+public sealed class DeleteRoleCommandValidator : AbstractValidator<DeleteRoleCommand>
+{
+    public DeleteRoleCommandValidator()
+    {
+        RuleFor(x => x.Id).NotEmpty().WithMessage("Role ID is required.");
+    }
+}
+
 public sealed class DeleteRoleCommandHandler(
     IRoleRepository roleRepository,
     IUnitOfWork unitOfWork,
