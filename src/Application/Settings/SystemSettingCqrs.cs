@@ -1,6 +1,7 @@
 using Application.Abstractions.Authentication;
 using Application.Abstractions.Data;
 using Application.Abstractions.Messaging;
+using Domain.Audit;
 using Domain.Settings;
 using Domain.Users;
 using FluentValidation;
@@ -9,6 +10,7 @@ using SharedKernel;
 namespace Application.Settings;
 
 public sealed record SystemSettingResponse(
+    Guid Id,
     string CompanyName,
     bool AutoGenerateEmployeeCode,
     string EmployeeCodePrefix,
@@ -18,6 +20,7 @@ public sealed record SystemSettingResponse(
     string NextEmployeeCodePreview)
 {
     public static SystemSettingResponse FromEntity(SystemSetting s) => new(
+        s.Id,
         s.CompanyName,
         s.AutoGenerateEmployeeCode,
         s.EmployeeCodePrefix,
@@ -71,6 +74,7 @@ public sealed class UpdateSystemSettingsCommandValidator : AbstractValidator<Upd
 
 public sealed class UpdateSystemSettingsCommandHandler(
     ISystemSettingRepository settingRepository,
+    IAuditLogRepository auditLogRepository,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider,
     ICurrentUser currentUser) : ICommandHandler<UpdateSystemSettingsCommand, SystemSettingResponse>
@@ -84,6 +88,7 @@ public sealed class UpdateSystemSettingsCommandHandler(
             return Result.Failure<SystemSettingResponse>(AuthErrors.Forbidden);
         }
 
+        DateTime now = dateTimeProvider.UtcNow;
         var setting = await settingRepository.GetOrCreateAsync(cancellationToken);
         setting.Update(
             command.CompanyName,
@@ -92,9 +97,19 @@ public sealed class UpdateSystemSettingsCommandHandler(
             command.EmployeeCodeNextNumber,
             command.EmployeeCodePadding,
             command.DefaultCurrency,
-            dateTimeProvider.UtcNow);
+            now);
 
         settingRepository.Update(setting);
+        await auditLogRepository.AddAsync(
+            AuditLog.Create(
+                nameof(SystemSetting),
+                setting.Id,
+                "Updated",
+                currentUser.Email ?? "system",
+                $"Updated system settings: Company='{setting.CompanyName}', CodeMode={(setting.AutoGenerateEmployeeCode ? "Auto" : "Manual")}, NextCode='{setting.PreviewNextEmployeeCode()}', Currency='{setting.DefaultCurrency}'.",
+                now),
+            cancellationToken);
+
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Success(SystemSettingResponse.FromEntity(setting));

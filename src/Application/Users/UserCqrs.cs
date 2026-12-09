@@ -1,6 +1,7 @@
 using Application.Abstractions.Authentication;
 using Application.Abstractions.Data;
 using Application.Abstractions.Messaging;
+using Domain.Audit;
 using Domain.Users;
 using FluentValidation;
 using SharedKernel;
@@ -108,6 +109,7 @@ public sealed class CreateUserCommandValidator : AbstractValidator<CreateUserCom
 
 public sealed class CreateUserCommandHandler(
     IUserRepository userRepository,
+    IAuditLogRepository auditLogRepository,
     IPasswordHasher passwordHasher,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider,
@@ -128,15 +130,26 @@ public sealed class CreateUserCommandHandler(
             return Result.Failure<UserResponse>(UserErrors.EmailNotUnique(command.Email.Trim()));
         }
 
+        DateTime now = dateTimeProvider.UtcNow;
         var user = User.Create(
             command.Email,
             command.FullName,
             passwordHasher.Hash(command.Password),
             command.Role.Trim(),
-            dateTimeProvider.UtcNow,
+            now,
             command.EmployeeId);
 
         await userRepository.AddAsync(user, cancellationToken);
+        await auditLogRepository.AddAsync(
+            AuditLog.Create(
+                nameof(User),
+                user.Id,
+                "Created",
+                currentUser.Email ?? "system",
+                $"Created user '{user.FullName}' ({user.Email}) with role '{user.Role}'.",
+                now),
+            cancellationToken);
+
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Success(UserResponse.FromEntity(user));
@@ -155,7 +168,9 @@ public sealed class DeleteUserCommandValidator : AbstractValidator<DeleteUserCom
 
 public sealed class DeleteUserCommandHandler(
     IUserRepository userRepository,
+    IAuditLogRepository auditLogRepository,
     IUnitOfWork unitOfWork,
+    IDateTimeProvider dateTimeProvider,
     ICurrentUser currentUser) : ICommandHandler<DeleteUserCommand>
 {
     public async Task<Result> Handle(DeleteUserCommand command, CancellationToken cancellationToken = default)
@@ -177,6 +192,16 @@ public sealed class DeleteUserCommandHandler(
         }
 
         userRepository.Remove(user);
+        await auditLogRepository.AddAsync(
+            AuditLog.Create(
+                nameof(User),
+                user.Id,
+                "Deleted",
+                currentUser.Email ?? "system",
+                $"Deleted user '{user.FullName}' ({user.Email}).",
+                dateTimeProvider.UtcNow),
+            cancellationToken);
+
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Success();
@@ -208,6 +233,7 @@ public sealed class UpdateUserCommandValidator : AbstractValidator<UpdateUserCom
 
 public sealed class UpdateUserCommandHandler(
     IUserRepository userRepository,
+    IAuditLogRepository auditLogRepository,
     IPasswordHasher passwordHasher,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider,
@@ -236,8 +262,21 @@ public sealed class UpdateUserCommandHandler(
             ? null
             : passwordHasher.Hash(command.NewPassword);
 
-        user.Update(command.FullName, command.Email, command.Role, command.EmployeeId, hashedPassword, dateTimeProvider.UtcNow);
+        DateTime now = dateTimeProvider.UtcNow;
+        user.Update(command.FullName, command.Email, command.Role, command.EmployeeId, hashedPassword, now);
         userRepository.Update(user);
+
+        string passwordNote = hashedPassword is not null ? ", Password=Changed" : string.Empty;
+        await auditLogRepository.AddAsync(
+            AuditLog.Create(
+                nameof(User),
+                user.Id,
+                "Updated",
+                currentUser.Email ?? "system",
+                $"Updated user '{user.FullName}' ({user.Email}), Role={(string.IsNullOrWhiteSpace(user.Role) ? "None" : user.Role)}{passwordNote}.",
+                now),
+            cancellationToken);
+
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Success(UserResponse.FromEntity(user));
@@ -257,6 +296,7 @@ public sealed class AssignUserRoleCommandValidator : AbstractValidator<AssignUse
 
 public sealed class AssignUserRoleCommandHandler(
     IUserRepository userRepository,
+    IAuditLogRepository auditLogRepository,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider,
     ICurrentUser currentUser) : ICommandHandler<AssignUserRoleCommand, UserResponse>
@@ -274,8 +314,24 @@ public sealed class AssignUserRoleCommandHandler(
             return Result.Failure<UserResponse>(UserErrors.NotFound(command.Id));
         }
 
-        user.AssignRole(command.Role, dateTimeProvider.UtcNow);
+        string previousRole = string.IsNullOrWhiteSpace(user.Role) ? "None" : user.Role;
+        DateTime now = dateTimeProvider.UtcNow;
+        user.AssignRole(command.Role, now);
         userRepository.Update(user);
+
+        bool removed = string.IsNullOrWhiteSpace(command.Role);
+        await auditLogRepository.AddAsync(
+            AuditLog.Create(
+                nameof(User),
+                user.Id,
+                removed ? "RoleRemoved" : "RoleAssigned",
+                currentUser.Email ?? "system",
+                removed
+                    ? $"Removed role '{previousRole}' from user '{user.FullName}' ({user.Email})."
+                    : $"Assigned role '{user.Role}' to user '{user.FullName}' ({user.Email}) (previous: '{previousRole}').",
+                now),
+            cancellationToken);
+
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Success(UserResponse.FromEntity(user));

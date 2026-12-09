@@ -183,6 +183,14 @@ public sealed class DatabaseSeeder(
         if (newRoles.Count > 0)
         {
             await dbContext.Roles.AddRangeAsync(newRoles, cancellationToken);
+            var roleAudits = newRoles.Select(r => AuditLog.Create(
+                nameof(Role),
+                r.Id,
+                "Created",
+                "system@interface.com",
+                $"Initialized role '{r.Name}' with {r.GetPermissions().Count} permission(s).",
+                r.CreatedAtUtc));
+            await dbContext.AuditLogs.AddRangeAsync(roleAudits, cancellationToken);
             await dbContext.SaveChangesAsync(cancellationToken);
         }
 
@@ -207,6 +215,14 @@ public sealed class DatabaseSeeder(
         if (newUsers.Count > 0)
         {
             await dbContext.Users.AddRangeAsync(newUsers, cancellationToken);
+            var userAudits = newUsers.Select(u => AuditLog.Create(
+                nameof(User),
+                u.Id,
+                "Created",
+                "system@interface.com",
+                $"Provisioned user account '{u.FullName}' ({u.Email}) with role '{u.Role}'.",
+                u.CreatedAtUtc));
+            await dbContext.AuditLogs.AddRangeAsync(userAudits, cancellationToken);
             await dbContext.SaveChangesAsync(cancellationToken);
         }
 
@@ -217,8 +233,16 @@ public sealed class DatabaseSeeder(
             .FirstOrDefaultAsync(cancellationToken);
         if (setting is null)
         {
-            await dbContext.SystemSettings.AddAsync(
-                SystemSetting.CreateDefault(totalEmployees + 1, now),
+            var createdSetting = SystemSetting.CreateDefault(totalEmployees + 1, now);
+            await dbContext.SystemSettings.AddAsync(createdSetting, cancellationToken);
+            await dbContext.AuditLogs.AddAsync(
+                AuditLog.Create(
+                    nameof(SystemSetting),
+                    createdSetting.Id,
+                    "Created",
+                    "system@interface.com",
+                    $"Initialized system settings: Company='{createdSetting.CompanyName}', CodeMode=Auto, NextCode='{createdSetting.PreviewNextEmployeeCode()}'.",
+                    now),
                 cancellationToken);
             await dbContext.SaveChangesAsync(cancellationToken);
         }

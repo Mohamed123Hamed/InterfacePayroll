@@ -237,11 +237,54 @@ internal sealed class AuditLogRepository(ApplicationDbContext dbContext)
         Guid entityId,
         CancellationToken cancellationToken = default)
     {
+        string normalized = entityName.Trim().ToLowerInvariant();
         return await DbSet
             .AsNoTracking()
-            .Where(a => a.EntityName == entityName && a.EntityId == entityId)
+            .Where(a => a.EntityName.ToLower() == normalized && a.EntityId == entityId)
             .OrderByDescending(a => a.CreatedAtUtc)
             .ToListAsync(cancellationToken);
+    }
+
+    public async Task<PagedResult<AuditLog>> GetPagedAsync(
+        int page,
+        int pageSize,
+        string? entityName = null,
+        string? action = null,
+        string? search = null,
+        CancellationToken cancellationToken = default)
+    {
+        IQueryable<AuditLog> query = DbSet.AsNoTracking();
+
+        if (!string.IsNullOrWhiteSpace(entityName))
+        {
+            string normalizedEntity = entityName.Trim().ToLowerInvariant();
+            query = query.Where(a => a.EntityName.ToLower() == normalizedEntity);
+        }
+
+        if (!string.IsNullOrWhiteSpace(action))
+        {
+            string normalizedAction = action.Trim().ToLowerInvariant();
+            query = query.Where(a => a.Action.ToLower() == normalizedAction);
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            string term = search.Trim().ToLowerInvariant();
+            query = query.Where(a =>
+                a.EntityName.ToLower().Contains(term) ||
+                a.Action.ToLower().Contains(term) ||
+                a.PerformedBy.ToLower().Contains(term) ||
+                a.Details.ToLower().Contains(term));
+        }
+
+        int totalCount = await query.CountAsync(cancellationToken);
+        var items = await query
+            .OrderByDescending(a => a.CreatedAtUtc)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+
+        return new PagedResult<AuditLog>(items, page, pageSize, totalCount);
     }
 }
 

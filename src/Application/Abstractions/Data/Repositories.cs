@@ -26,6 +26,14 @@ public interface IAuditLogRepository : IRepository<AuditLog>
         string entityName,
         Guid entityId,
         CancellationToken cancellationToken = default);
+
+    Task<PagedResult<AuditLog>> GetPagedAsync(
+        int page,
+        int pageSize,
+        string? entityName = null,
+        string? action = null,
+        string? search = null,
+        CancellationToken cancellationToken = default);
 }
 
 public interface IEmployeeRepository : IRepository<Employee>

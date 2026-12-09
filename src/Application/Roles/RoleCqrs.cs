@@ -1,6 +1,7 @@
 using Application.Abstractions.Authentication;
 using Application.Abstractions.Data;
 using Application.Abstractions.Messaging;
+using Domain.Audit;
 using Domain.Users;
 using FluentValidation;
 using SharedKernel;
@@ -65,6 +66,7 @@ public sealed class CreateRoleCommandValidator : AbstractValidator<CreateRoleCom
 
 public sealed class CreateRoleCommandHandler(
     IRoleRepository roleRepository,
+    IAuditLogRepository auditLogRepository,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider,
     ICurrentUser currentUser) : ICommandHandler<CreateRoleCommand, RoleResponse>
@@ -83,8 +85,21 @@ public sealed class CreateRoleCommandHandler(
             return Result.Failure<RoleResponse>(RoleErrors.NameNotUnique(command.Name.Trim()));
         }
 
-        var role = Role.Create(command.Name, command.Description, command.Permissions ?? [], dateTimeProvider.UtcNow);
+        DateTime now = dateTimeProvider.UtcNow;
+        var permissions = command.Permissions ?? [];
+        var role = Role.Create(command.Name, command.Description, permissions, now);
         await roleRepository.AddAsync(role, cancellationToken);
+
+        await auditLogRepository.AddAsync(
+            AuditLog.Create(
+                nameof(Role),
+                role.Id,
+                "Created",
+                currentUser.Email ?? "system",
+                $"Created role '{role.Name}' with {permissions.Count} permission(s).",
+                now),
+            cancellationToken);
+
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Success(RoleResponse.FromEntity(role));
@@ -109,6 +124,7 @@ public sealed class UpdateRoleCommandValidator : AbstractValidator<UpdateRoleCom
 
 public sealed class UpdateRoleCommandHandler(
     IRoleRepository roleRepository,
+    IAuditLogRepository auditLogRepository,
     IUnitOfWork unitOfWork,
     IDateTimeProvider dateTimeProvider,
     ICurrentUser currentUser) : ICommandHandler<UpdateRoleCommand, RoleResponse>
@@ -133,8 +149,21 @@ public sealed class UpdateRoleCommandHandler(
             return Result.Failure<RoleResponse>(RoleErrors.NameNotUnique(command.Name.Trim()));
         }
 
-        role.Update(command.Name, command.Description, command.Permissions ?? [], dateTimeProvider.UtcNow);
+        DateTime now = dateTimeProvider.UtcNow;
+        var permissions = command.Permissions ?? [];
+        role.Update(command.Name, command.Description, permissions, now);
         roleRepository.Update(role);
+
+        await auditLogRepository.AddAsync(
+            AuditLog.Create(
+                nameof(Role),
+                role.Id,
+                "Updated",
+                currentUser.Email ?? "system",
+                $"Updated role '{role.Name}' with {permissions.Count} permission(s).",
+                now),
+            cancellationToken);
+
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Success(RoleResponse.FromEntity(role));
@@ -173,7 +202,9 @@ public sealed class DeleteRoleCommandValidator : AbstractValidator<DeleteRoleCom
 
 public sealed class DeleteRoleCommandHandler(
     IRoleRepository roleRepository,
+    IAuditLogRepository auditLogRepository,
     IUnitOfWork unitOfWork,
+    IDateTimeProvider dateTimeProvider,
     ICurrentUser currentUser) : ICommandHandler<DeleteRoleCommand>
 {
     public async Task<Result> Handle(DeleteRoleCommand command, CancellationToken cancellationToken = default)
@@ -196,6 +227,16 @@ public sealed class DeleteRoleCommandHandler(
         }
 
         roleRepository.Remove(role);
+        await auditLogRepository.AddAsync(
+            AuditLog.Create(
+                nameof(Role),
+                role.Id,
+                "Deleted",
+                currentUser.Email ?? "system",
+                $"Deleted role '{role.Name}'.",
+                dateTimeProvider.UtcNow),
+            cancellationToken);
+
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Success();

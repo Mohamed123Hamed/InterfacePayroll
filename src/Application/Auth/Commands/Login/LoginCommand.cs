@@ -1,6 +1,7 @@
 using Application.Abstractions.Authentication;
 using Application.Abstractions.Data;
 using Application.Abstractions.Messaging;
+using Domain.Audit;
 using Domain.Users;
 using FluentValidation;
 using SharedKernel;
@@ -20,6 +21,9 @@ public sealed class LoginCommandValidator : AbstractValidator<LoginCommand>
 
 public sealed class LoginCommandHandler(
     IUserRepository userRepository,
+    IAuditLogRepository auditLogRepository,
+    IUnitOfWork unitOfWork,
+    IDateTimeProvider dateTimeProvider,
     IPasswordHasher passwordHasher,
     ITokenProvider tokenProvider) : ICommandHandler<LoginCommand, AuthResponse>
 {
@@ -32,6 +36,17 @@ public sealed class LoginCommandHandler(
         {
             return Result.Failure<AuthResponse>(AuthErrors.InvalidCredentials);
         }
+
+        await auditLogRepository.AddAsync(
+            AuditLog.Create(
+                "Auth",
+                user.Id,
+                "Login",
+                user.Email,
+                $"User '{user.FullName}' ({user.Role}) signed in successfully.",
+                dateTimeProvider.UtcNow),
+            cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
 
         string token = tokenProvider.Create(user);
         return Result.Success(new AuthResponse(

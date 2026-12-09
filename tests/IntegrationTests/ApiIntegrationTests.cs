@@ -369,4 +369,74 @@ public sealed class ApiIntegrationTests(CustomWebApplicationFactory factory)
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/users/{user.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/roles/{role.Id}")).StatusCode);
     }
+
+    [Fact]
+    public async Task SystemWideAuditLogs_TrackAllModulesAndSupportPaginationAndEntityLookup()
+    {
+        var client = await CreateAuthenticatedClientAsync("hr@interface.com", "Hr@123456");
+
+        // 1. Auth login should be audited
+        var authLogs = await client.GetFromJsonAsync<PagedResult<AuditLogResponse>>(
+            "/api/audit-logs?entityName=Auth&action=Login", JsonOptions);
+        Assert.NotNull(authLogs);
+        Assert.True(authLogs.TotalCount >= 1);
+
+        // 2. Role creation & entity audit lookup
+        var roleResp = await client.PostAsJsonAsync("/api/roles", new SaveRoleRequest(
+            "AuditTestRole", "Role for audit verification", ["audit.read"]));
+        Assert.Equal(HttpStatusCode.Created, roleResp.StatusCode);
+        var role = await roleResp.Content.ReadFromJsonAsync<RoleResponse>(JsonOptions);
+        Assert.NotNull(role);
+
+        var roleAudits = await client.GetFromJsonAsync<List<AuditLogResponse>>(
+            $"/api/audit-logs/Role/{role.Id}", JsonOptions);
+        Assert.NotNull(roleAudits);
+        Assert.Contains(roleAudits, a => a.Action == "Created" && a.EntityName == "Role");
+
+        // 3. User creation + role assignment audit lookup
+        var userResp = await client.PostAsJsonAsync("/api/users", new CreateUserRequest(
+            "Audit Target", "audit.target@interface.com", "Secret@123", "AuditTestRole"));
+        Assert.Equal(HttpStatusCode.Created, userResp.StatusCode);
+        var user = await userResp.Content.ReadFromJsonAsync<UserResponse>(JsonOptions);
+        Assert.NotNull(user);
+
+        var assignResp = await client.PatchAsJsonAsync($"/api/users/{user.Id}/role", new AssignUserRoleRequest("HR"));
+        Assert.Equal(HttpStatusCode.OK, assignResp.StatusCode);
+
+        var userAudits = await client.GetFromJsonAsync<List<AuditLogResponse>>(
+            $"/api/audit-logs/User/{user.Id}", JsonOptions);
+        Assert.NotNull(userAudits);
+        Assert.Contains(userAudits, a => a.Action == "Created");
+        Assert.Contains(userAudits, a => a.Action == "RoleAssigned");
+
+        // 4. Settings update audit lookup
+        var settingsResp = await client.GetFromJsonAsync<SystemSettingResponse>("/api/settings", JsonOptions);
+        Assert.NotNull(settingsResp);
+        Assert.NotEqual(Guid.Empty, settingsResp.Id);
+
+        var updateSettingsResp = await client.PutAsJsonAsync("/api/settings", new UpdateSystemSettingsRequest(
+            settingsResp.CompanyName,
+            settingsResp.AutoGenerateEmployeeCode,
+            settingsResp.EmployeeCodePrefix,
+            settingsResp.EmployeeCodeNextNumber,
+            settingsResp.EmployeeCodePadding,
+            settingsResp.DefaultCurrency));
+        Assert.Equal(HttpStatusCode.OK, updateSettingsResp.StatusCode);
+
+        var settingAudits = await client.GetFromJsonAsync<List<AuditLogResponse>>(
+            $"/api/audit-logs/SystemSetting/{settingsResp.Id}", JsonOptions);
+        Assert.NotNull(settingAudits);
+        Assert.Contains(settingAudits, a => a.Action == "Updated" && a.EntityName == "SystemSetting");
+
+        // 5. Global paginated audit log endpoint
+        var allAudits = await client.GetFromJsonAsync<PagedResult<AuditLogResponse>>(
+            "/api/audit-logs?page=1&pageSize=10", JsonOptions);
+        Assert.NotNull(allAudits);
+        Assert.Equal(10, allAudits.Items.Count);
+        Assert.True(allAudits.TotalCount >= 10);
+
+        // Cleanup
+        await client.DeleteAsync($"/api/users/{user.Id}");
+        await client.DeleteAsync($"/api/roles/{role.Id}");
+    }
 }

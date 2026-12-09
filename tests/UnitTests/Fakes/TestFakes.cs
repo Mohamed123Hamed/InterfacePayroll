@@ -47,10 +47,38 @@ internal sealed class InMemoryAuditLogRepository : IAuditLogRepository
         CancellationToken cancellationToken = default)
     {
         IReadOnlyList<AuditLog> result = Logs
-            .Where(l => l.EntityName == entityName && l.EntityId == entityId)
+            .Where(l => string.Equals(l.EntityName, entityName, StringComparison.OrdinalIgnoreCase) && l.EntityId == entityId)
             .OrderByDescending(l => l.CreatedAtUtc)
             .ToList();
         return Task.FromResult(result);
+    }
+
+    public Task<PagedResult<AuditLog>> GetPagedAsync(
+        int page,
+        int pageSize,
+        string? entityName = null,
+        string? action = null,
+        string? search = null,
+        CancellationToken cancellationToken = default)
+    {
+        IEnumerable<AuditLog> query = Logs;
+        if (!string.IsNullOrWhiteSpace(entityName))
+            query = query.Where(l => string.Equals(l.EntityName, entityName.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrWhiteSpace(action))
+            query = query.Where(l => string.Equals(l.Action, action.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            string term = search.Trim();
+            query = query.Where(l =>
+                l.EntityName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                l.Action.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                l.PerformedBy.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                l.Details.Contains(term, StringComparison.OrdinalIgnoreCase));
+        }
+
+        var ordered = query.OrderByDescending(l => l.CreatedAtUtc).ToList();
+        var items = ordered.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+        return Task.FromResult(new PagedResult<AuditLog>(items, page, pageSize, ordered.Count));
     }
 }
 
