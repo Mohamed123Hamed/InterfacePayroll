@@ -2,7 +2,6 @@ using Application.Auth;
 using Application.Auth.Commands.Login;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Web.Api.Extensions;
 
 namespace Web.Api.Controllers;
 
@@ -11,11 +10,6 @@ public sealed class AuthController(IServiceProvider serviceProvider) : BaseContr
 {
     [HttpPost("login")]
     [AllowAnonymous]
-    public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken cancellationToken)
-    {
-        var result = await GetCommandHandler<LoginCommand, AuthResponse>()
-            .Handle(new LoginCommand(request.Email, request.Password), cancellationToken);
-
-        return result.IsSuccess ? Ok(result.Value) : CustomResults.Problem(result, HttpContext);
-    }
+    public async Task<IActionResult> Login([FromBody] LoginCommand command, CancellationToken cancellationToken) =>
+        Match(await GetCommandHandler<LoginCommand, AuthResponse>().Handle(command, cancellationToken));
 }
